@@ -13,7 +13,7 @@ NestJS + Prisma + PostgreSQL. Puerto `4300`. Rutas bajo `/api`.
 ```bash
 cp .env.example .env    # llenar DATABASE_URL y AUTHORIZA_JWT_SECRET
 npm install
-npx prisma migrate dev  # crea las tablas y genera el cliente
+npx prisma migrate dev  # aplica las migraciones y genera el cliente
 npx prisma db seed      # tipos de equipo globales + regla de comisión
 npm run dev             # http://localhost:4300/api/health · Swagger en /docs
 ```
@@ -39,9 +39,18 @@ npm run prisma:studio
 
 Los id son UUID que la app puede generar sin conexión; la sincronización hace upsert por id.
 
-## Pendiente para el primer despliegue
+## Despliegue
 
-1. Crear la aplicación **Magenta**, el rol `tecnicoMagenta` y el paquete `MAGENTA COMISIONES` en Authoriza.
-2. Crear `magenta_staging` y `MagentaDB` en RDS.
-3. Agregar `magenta-api` al `docker-compose.prod.yml` del servidor (no se sincroniza solo con el repo `cyclonet`) y la ruta `/api/magenta/` en nginx.
-4. Agregar `.github/workflows/deploy.yml` (patrón de Shotra) y el secreto `EC2_SSH_KEY`. Hoy solo hay CI (build + tests).
+Producción: contenedor `cyclonet-magenta-api` en el EC2 del ecosistema, detrás de nginx en `https://api.cyclonet.com.co/api/magenta/`, con la base `MagentaDB` en RDS. Cada merge a `master` despliega con `.github/workflows/deploy.yml`: pull, build, `prisma migrate deploy` y verificación de `/api/health`.
+
+Pasos del primer despliegue (bases de datos, compose y `.env` del servidor, nginx, secreto `EC2_SSH_KEY`): [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+
+Estado al 2 de diciembre de 2026:
+
+- [x] App **Magenta**, rol `tecnicoMagenta` y paquete **MAGENTA COMISIONES** en Authoriza (seeds; se crean al arrancar Authoriza).
+- [x] Registro de técnicos en Authoriza (`/api/auth/register-magenta`, `verify-magenta`, `activate-magenta`): acceso base sin paquete.
+- [x] Migración inicial de Prisma y workflow de despliegue.
+- [ ] Bases `MagentaDB` y `magenta_staging` en RDS.
+- [ ] Servicio `magenta-api` en el compose y el `.env` del servidor.
+- [ ] Bloque `/api/magenta/` de nginx aplicado en el servidor.
+- [ ] Secreto `EC2_SSH_KEY` en el repo.

@@ -1,0 +1,40 @@
+name: Deploy Magenta API to EC2
+
+# Despliega al hacer push a master (mismo patrón que Shotra). Requiere que el
+# servidor ya esté preparado (ver docs/DESPLIEGUE.md) y el secreto EC2_SSH_KEY.
+on:
+  push:
+    branches: [master]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 3.95.90.144
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            echo "📦 Pulling latest code..."
+            cd /opt/cyclonet/Magenta/Backend_Magenta
+            git pull origin master
+
+            echo "🔨 Building and deploying..."
+            cd /opt/cyclonet/deploy
+            docker-compose -f docker-compose.prod.yml build magenta-api
+            docker-compose -f docker-compose.prod.yml up -d magenta-api
+
+            echo "🗃️ Running database migrations..."
+            docker exec cyclonet-magenta-api npx prisma migrate deploy
+
+            echo "✅ Verifying..."
+            sleep 5
+            curl -fsS http://127.0.0.1:4300/api/health
+            docker logs cyclonet-magenta-api --tail 10
+
+            echo "🧹 Limpiando imágenes y cache de Docker sin usar..."
+            docker image prune -af
+            docker builder prune -af
