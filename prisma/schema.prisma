@@ -1,0 +1,328 @@
+generator client {
+  provider      = "prisma-client-js"
+  // native = entorno local; debian-openssl-3.0.x = contenedor node:20-slim en la EC2
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Convención para el trabajo sin conexión: los id son UUID que la app del
+// técnico puede generar en el teléfono. Así, al sincronizar, reenviar un
+// registro ya creado no lo duplica (upsert por id).
+
+// ─── Técnico (extiende al usuario de Authoriza) ────────────────────────────────
+model Technician {
+  id              String   @id @default(uuid())
+  authorizaUserId String   @unique // id del usuario en Authoriza (sub del JWT)
+  email           String   @unique
+  displayName     String
+  phone           String?
+  city            String?
+
+  // Vínculo con Shotra: el mismo usuario de Authoriza como ofertante allá.
+  shotraLinked    Boolean  @default(false)
+
+  // Contrato de comisiones de Magenta en Authoriza (se crea perezosamente
+  // al superar el umbral de facturación, igual que en Shotra).
+  authorizaCommissionContractId String?
+
+  clients         Client[]
+  equipment       Equipment[]
+  equipmentTypes  EquipmentType[]
+  workOrders      WorkOrder[]
+  commissionCharges CommissionCharge[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("technicians")
+}
+
+// ─── Clientes del técnico ──────────────────────────────────────────────────────
+model Client {
+  id             String   @id @default(uuid())
+  technicianId   String
+  technician     Technician @relation(fields: [technicianId], references: [id])
+
+  name           String
+  documentId     String?  // cédula o NIT
+  phone          String?
+  email          String?
+  address        String?
+  city           String?
+  latitude       Float?
+  longitude      Float?
+  notes          String?
+
+  // Cliente que llegó por Shotra: id del solicitante allá (usuario de Authoriza).
+  shotraRequesterId String?
+
+  equipment      Equipment[]
+  workOrders     WorkOrder[]
+
+  archivedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([technicianId])
+  @@unique([technicianId, shotraRequesterId])
+  @@map("clients")
+}
+
+// ─── Tipos de equipo: plantilla de campos y checklist ──────────────────────────
+// Un solo motor para cualquier insumo (aire, ascensor, bomba, vehículo...).
+// technicianId null = tipo global sembrado por CycloNet; con valor = tipo propio.
+model EquipmentType {
+  id            String   @id @default(uuid())
+  technicianId  String?
+  technician    Technician? @relation(fields: [technicianId], references: [id])
+
+  key           String   // 'aire-acondicionado', 'ascensor'...
+  name          String
+  icon          String?  // nombre de Bootstrap Icon
+
+  // [{ key, label, type: 'text'|'number'|'select'|'date', options?, unit? }]
+  fields        Json     @default("[]")
+  // [{ key, label, type: 'check'|'number'|'text'|'photo', required? }]
+  checklist     Json     @default("[]")
+
+  equipment     Equipment[]
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([technicianId, key])
+  @@map("equipment_types")
+}
+
+// ─── Equipo (hoja de vida) ─────────────────────────────────────────────────────
+model Equipment {
+  id             String   @id @default(uuid())
+  technicianId   String
+  technician     Technician @relation(fields: [technicianId], references: [id])
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id])
+  typeId         String
+  type           EquipmentType @relation(fields: [typeId], references: [id])
+
+  name           String   // "Aire sala principal"
+  brand          String?
+  model          String?
+  serial         String?
+  location       String?  // dónde está dentro del sitio del cliente
+  attributes     Json     @default("{}") // valores de EquipmentType.fields
+
+  installedAt        DateTime?
+  lastMaintenanceAt  DateTime?
+  nextMaintenanceAt  DateTime?
+  status         EquipmentStatus @default(OPERATIVE)
+
+  workOrders     WorkOrder[]
+
+  archivedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([technicianId])
+  @@index([clientId])
+  @@map("equipment")
+}
+
+enum EquipmentStatus {
+  OPERATIVE
+  NEEDS_ATTENTION
+  OUT_OF_SERVICE
+  RETIRED
+}
+
+// ─── Orden de trabajo (OT) ─────────────────────────────────────────────────────
+model WorkOrder {
+  id             String   @id @default(uuid())
+  code           String   @unique // MGT-00001
+  technicianId   String
+  technician     Technician @relation(fields: [technicianId], references: [id])
+  clientId       String
+  client         Client   @relation(fields: [clientId], references: [id])
+  equipmentId    String?
+  equipment      Equipment? @relation(fields: [equipmentId], references: [id])
+
+  kind           WorkOrderKind   @default(CORRECTIVE)
+  source         WorkOrderSource @default(DIRECT)
+
+  // Origen Shotra: Shotra es dueño del contrato y de su comisión de
+  // intermediación; Magenta es dueño de la ejecución de la OT.
+  shotraContractId   String? @unique
+  shotraContractCode String? // SHO-00001
+
+  title          String
+  description    String?
+
+  // Agenda
+  scheduledAt    DateTime?
+  durationMinutes Int?
+  address        String?
+  latitude       Float?
+  longitude      Float?
+
+  status         WorkOrderStatus @default(SCHEDULED)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  cancelReason   String?
+
+  // Respuestas al checklist del tipo de equipo: { [key]: valor }
+  checklist      Json     @default("{}")
+  findings       String?  // diagnóstico / observaciones
+  recommendations String?
+
+  // Firma del cliente al cerrar
+  signedByName   String?
+  signatureUrl   String?
+
+  // Valor cobrado al cliente: base de la comisión de Magenta.
+  chargedAmount  Float?
+  currency       String   @default("COP")
+
+  evidence       WorkOrderEvidence[]
+  costs          WorkOrderCost[]
+  commissionCharge CommissionCharge?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([technicianId, status])
+  @@index([technicianId, scheduledAt])
+  @@index([equipmentId])
+  @@map("work_orders")
+}
+
+enum WorkOrderKind {
+  CORRECTIVE
+  PREVENTIVE
+  INSTALLATION
+  INSPECTION
+}
+
+enum WorkOrderSource {
+  DIRECT // cliente propio del técnico
+  SHOTRA // trabajo conseguido por Shotra
+}
+
+enum WorkOrderStatus {
+  SCHEDULED
+  IN_PROGRESS
+  ON_HOLD     // esperando repuesto, acceso, etc.
+  COMPLETED   // aquí (y solo aquí) se devenga la comisión de Magenta
+  CANCELLED
+}
+
+// ─── Evidencias (fotos, documentos) ────────────────────────────────────────────
+model WorkOrderEvidence {
+  id           String   @id @default(uuid())
+  workOrderId  String
+  workOrder    WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  stage        EvidenceStage @default(AFTER)
+  url          String
+  caption      String?
+  takenAt      DateTime?  // hora en el teléfono, aunque se suba después
+  publishToShotraPortfolio Boolean @default(false)
+
+  createdAt    DateTime @default(now())
+
+  @@index([workOrderId])
+  @@map("work_order_evidence")
+}
+
+enum EvidenceStage {
+  BEFORE
+  DURING
+  AFTER
+  DOCUMENT
+}
+
+// ─── Costos de la OT (para utilidad por OT, cliente y mes) ─────────────────────
+model WorkOrderCost {
+  id           String   @id @default(uuid())
+  workOrderId  String
+  workOrder    WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+
+  kind         CostKind
+  description  String
+  quantity     Float    @default(1)
+  unitCost     Float
+  total        Float    // quantity * unitCost (se guarda para reportes)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([workOrderId])
+  @@map("work_order_costs")
+}
+
+enum CostKind {
+  LABOR
+  PARTS
+  TRANSPORT
+  OTHER
+}
+
+// ─── Comisión de Magenta por uso de la herramienta ─────────────────────────────
+// Se cobra por cada OT COMPLETED con valor cobrado, venga de Shotra o de un
+// cliente propio. Es independiente de la comisión de intermediación de Shotra
+// (ver docs/PROPUESTA.md, "Doble cobro").
+model CommissionRule {
+  id          String   @id @default(uuid())
+  planKey     String   // 'DEFAULT' en el MVP
+  minAmount   Float    @default(0)
+  maxAmount   Float?
+  ratePercent Float
+  minFee      Float    @default(0)
+  maxFee      Float?   // tope por OT
+  priority    Int      @default(0)
+  active      Boolean  @default(true)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([planKey, active])
+  @@map("commission_rules")
+}
+
+model CommissionCharge {
+  id               String   @id @default(uuid())
+  workOrderId      String   @unique // un cargo por OT
+  workOrder        WorkOrder @relation(fields: [workOrderId], references: [id])
+  technicianId     String
+  technician       Technician @relation(fields: [technicianId], references: [id])
+
+  source           WorkOrderSource
+  grossAmount      Float    // chargedAmount de la OT
+  ratePercent      Float
+  commissionAmount Float
+  currency         String   @default("COP")
+  periodKey        String   // 'YYYY-MM' del cierre de la OT
+
+  status           CommissionChargeStatus @default(ACCRUED)
+  authorizaInvoiceId String?
+  invoicedPeriodKey  String?
+  invoicedAt         DateTime?
+  paidAt             DateTime?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([technicianId, status])
+  @@index([status, periodKey])
+  @@map("commission_charges")
+}
+
+enum CommissionChargeStatus {
+  ACCRUED
+  INVOICED
+  PAID
+  WAIVED
+}
