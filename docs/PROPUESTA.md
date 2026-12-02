@@ -20,6 +20,7 @@ El técnico usa Magenta con **todos** sus trabajos: los que le llegan por Shotra
 | 3 | Tienda e inventario | Si el técnico maneja inventario de repuestos, se apoya en **InOut** en vez de construirlo de nuevo (fase 3). |
 | 4 | Cobro de Magenta | **Comisión pequeña por trabajo realizado** (ver abajo). |
 | 5 | Facturación del técnico a sus clientes | **Se deja para después.** No está en el MVP. |
+| 6 | Paquetes | **No hay paquete gratuito** (ni en Magenta ni en Shotra). Al registrarse, el técnico recibe el rol `tecnicoMagenta` sin contrato, usa **toda la app** y paga la comisión desde el primer trabajo. Los paquetes son opcionales y **solo suman beneficios** (ver abajo). Decidido el 2 de diciembre de 2026. |
 
 ## El centro: el equipo y su hoja de vida
 
@@ -79,6 +80,15 @@ En un trabajo conseguido por Shotra, **el técnico paga dos comisiones distintas
 Ejemplo: un mantenimiento de aire de **$150.000** conseguido por Shotra (plan FREE) le cuesta al técnico **$15.000** de Shotra **+ $3.000** de Magenta = **$18.000** (12 %). El mismo trabajo con un cliente propio solo paga los **$3.000** de Magenta.
 
 Son dos facturas separadas en Authoriza (una por cada contrato de comisiones), y así debe verlo el técnico en su estado de cuenta. Se cobran dos veces porque son dos servicios distintos, no por error.
+
+## Paquetes: beneficios que suman
+
+- **Acceso base (plan `BASE`, sin paquete):** toda la app, comisión estándar desde el primer trabajo. Se da al registrarse (`POST /api/auth/register-magenta` o `activate-magenta` en Authoriza) con el rol `tecnicoMagenta` y `adminInvoices` (para pagar en FactoNet), sin contrato.
+- **Paquetes de beneficios (opcionales, de pago mensual):** nunca habilitan ni recortan funciones. Ideas acordadas para más adelante:
+  - Ahorro en comisión (tasa menor), mostrando desde cuánto facturado al mes el paquete se paga solo.
+  - Extras: informes con la marca del técnico, recordatorios automáticos a sus clientes, más espacio para fotos.
+  - **Paquete combinado del ecosistema (Shotra + Magenta), fase 2:** comisión de Magenta en 0 % en las OT que vienen de Shotra, lo que elimina el doble cobro para quien lo pague.
+- Si un paquete de beneficios se cancela, el técnico vuelve al acceso base; no pierde la app.
 
 ### Riesgo conocido
 
