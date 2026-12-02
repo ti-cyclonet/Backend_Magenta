@@ -276,7 +276,7 @@ enum CostKind {
 // (ver docs/PROPUESTA.md, "Doble cobro").
 model CommissionRule {
   id          String   @id @default(uuid())
-  planKey     String   // 'DEFAULT' en el MVP
+  planKey     String   // 'BASE' = acceso base sin paquete (no hay paquete gratuito)
   minAmount   Float    @default(0)
   maxAmount   Float?
   ratePercent Float

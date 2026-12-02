@@ -3,14 +3,14 @@ import { periodKey } from './commission-calc';
 
 const scheme = {
   id: 's1', validFrom: '2026-12', validTo: null, billingThreshold: 20000,
-  tiers: [{ planKey: 'DEFAULT', minAmount: 0, maxAmount: null, ratePercent: 3, minFee: 0, maxFee: 12000, priority: 0 }],
+  tiers: [{ planKey: 'BASE', minAmount: 0, maxAmount: null, ratePercent: 3, minFee: 0, maxFee: 12000, priority: 0 }],
 };
 
 function crear(authoriza: { getActiveCommissionScheme: jest.Mock }) {
   const prisma: any = {
     commissionRule: {
       findMany: jest.fn(async () => [
-        { planKey: 'DEFAULT', minAmount: 0, maxAmount: null, ratePercent: 2, minFee: 0, maxFee: 10000, priority: 0, active: true },
+        { planKey: 'BASE', minAmount: 0, maxAmount: null, ratePercent: 2, minFee: 0, maxFee: 10000, priority: 0, active: true },
       ]),
       deleteMany: jest.fn(() => 'delete'),
       createMany: jest.fn(() => 'create'),
