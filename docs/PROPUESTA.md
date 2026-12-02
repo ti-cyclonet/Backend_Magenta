@@ -64,8 +64,8 @@ Magenta cobra por los beneficios de la herramienta, no por conseguir el trabajo.
 
 - **Cuándo:** al pasar una OT a `COMPLETED` con valor cobrado (`chargedAmount`) mayor que cero. Una OT cancelada o sin valor no genera cargo.
 - **A quién:** al técnico, por **todas** sus OT, vengan de Shotra o de clientes propios.
-- **Cuánto (valores propuestos, por confirmar):** **2 %** del valor cobrado, con tope de **$10.000 COP por OT**. Las reglas están en la tabla `CommissionRule` y se ajustan sin tocar código.
-- **Facturación:** igual que en Shotra. Los cargos se acumulan por mes (`CommissionCharge`) y se facturan en Authoriza al superar un umbral mensual; si no se supera, pasan al mes siguiente. El contrato `MAGENTA COMISIONES` se crea en Authoriza la primera vez. El técnico paga en FactoNet.
+- **Cuánto:** lo configura el administrador en **Authoriza → Configuración → Comisiones**, por periodo (mes), junto con las de Shotra e InOut. Valor inicial: **2 %** del valor cobrado, con tope de **$10.000 COP por OT** (por confirmar). Se aplica el esquema del mes en que se cierra la OT, y los cambios no son retroactivos.
+- **Facturación:** igual que en Shotra. Los cargos se acumulan por mes (`CommissionCharge`) y se facturan en Authoriza al superar el umbral mensual del esquema; si no se supera, pasan al mes siguiente. El contrato `MAGENTA COMISIONES` se crea en Authoriza la primera vez. El técnico paga en FactoNet.
 
 ### Doble cobro (explícito)
 
