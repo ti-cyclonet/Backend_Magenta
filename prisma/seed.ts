@@ -118,14 +118,14 @@ async function main() {
   }
 
   // Comisión de Magenta (valores propuestos, ver docs/PROPUESTA.md).
-  const rule = await prisma.commissionRule.findFirst({ where: { planKey: 'DEFAULT' } });
+  const rule = await prisma.commissionRule.findFirst({ where: { planKey: 'BASE' } });
   if (!rule) {
     await prisma.commissionRule.create({
-      data: { planKey: 'DEFAULT', ratePercent: 2, minFee: 0, maxFee: 10000 },
+      data: { planKey: 'BASE', ratePercent: 2, minFee: 0, maxFee: 10000 },
     });
   }
 
-  console.log(`Seed listo: ${equipmentTypes.length} tipos de equipo y regla de comisión DEFAULT.`);
+  console.log(`Seed listo: ${equipmentTypes.length} tipos de equipo y regla de comisión BASE.`);
 }
 
 main()

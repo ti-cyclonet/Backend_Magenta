@@ -13,7 +13,8 @@ export interface ActiveScheme {
 
 /** Umbral de facturación si Authoriza no responde y no hay nada leído antes. */
 export const DEFAULT_BILLING_THRESHOLD = 12000;
-const PLAN_KEY = 'DEFAULT';
+// Plan sin paquete: acceso base, toda la app (no hay paquete gratuito).
+const PLAN_KEY = 'BASE';
 const CACHE_MS = 10 * 60 * 1000;
 const MISS_CACHE_MS = 60 * 1000;
 
