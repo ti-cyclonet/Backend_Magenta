@@ -35,7 +35,7 @@ npm run prisma:studio
 - `Client` y `Equipment`: clientes del técnico y hoja de vida de sus equipos.
 - `EquipmentType`: plantilla de campos y checklist por tipo de equipo (`technicianId` null = global).
 - `WorkOrder`: la OT. `source` = `DIRECT` o `SHOTRA` (con `shotraContractId`). Evidencias en `WorkOrderEvidence`; costos en `WorkOrderCost`.
-- `CommissionRule` y `CommissionCharge`: comisión de Magenta, devengada al pasar la OT a `COMPLETED`. El cálculo está en `src/commissions/commission-calc.ts`.
+- `CommissionRule` y `CommissionCharge`: comisión de Magenta, devengada al pasar la OT a `COMPLETED`. Las tasas y el umbral se configuran por mes en **Authoriza → Configuración → Comisiones**; `CommissionSchemeSource` lee el esquema vigente (`/api/commission-schemes/internal/active?application=MAGENTA`), lo guarda en caché y copia el del mes en curso a `commission_rules`, que solo es el respaldo si Authoriza no responde. El cálculo está en `src/commissions/commission-calc.ts`.
 
 Los id son UUID que la app puede generar sin conexión; la sincronización hace upsert por id.
 
