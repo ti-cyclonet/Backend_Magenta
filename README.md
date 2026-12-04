@@ -29,6 +29,26 @@ npx jest src/commissions/commission-calc.spec.ts   # un solo archivo
 npm run prisma:studio
 ```
 
+## API
+
+Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMagenta`), salvo `GET /api/health`. Cada técnico ve solo lo suyo; un id ajeno responde 404. Swagger con los cuerpos completos en `/docs` (fuera de producción).
+
+| Ruta | Qué hace |
+|---|---|
+| `GET` / `PATCH /api/technicians/me` | Perfil del técnico. La primera llamada lo crea a partir del token (el registro lo hace Authoriza). |
+| `/api/clients` | Listar (`q`, `includeArchived`), ver (con equipos y últimas OT), crear, editar, archivar (`DELETE`). |
+| `/api/equipment-types` | Tipos globales más los propios. Crear y editar solo los propios. |
+| `/api/equipment` | Listar (`clientId`, `typeId`, `status`, `q`, `dueBefore` para mantenimientos vencidos), hoja de vida (`GET :id`), crear, editar, archivar. Los `attributes` se validan contra los campos del tipo. |
+| `/api/work-orders` | Listar (`status`, `clientId`, `equipmentId`; `from`/`to` = agenda), ver (con costos, comisión y `totals`), crear (código `MGT-00001`), editar mientras esté abierta. |
+| `POST /api/work-orders/:id/status` | `IN_PROGRESS`, `ON_HOLD` o `CANCELLED` (con `reason`). |
+| `POST /api/work-orders/:id/complete` | Cierre: `chargedAmount`, checklist (los ítems obligatorios se exigen, salvo las fotos), estado del equipo y próximo mantenimiento. Devenga la comisión de Magenta con el esquema del mes del cierre (hora del servidor). Cerrar dos veces no cobra dos veces. |
+| `/api/work-orders/:id/costs` | Costos de la OT (mano de obra, repuestos, desplazamiento, otros); también después del cierre. |
+| `GET /api/work-orders/summary?period=YYYY-MM` | OT cerradas en el mes, ingresos, costos, comisión y utilidad. |
+
+Sin conexión: las altas (`clients`, `equipment`, `work-orders`, `costs`) aceptan el `id` (UUID) generado en el teléfono; reenviarlas devuelve el registro existente. Los cambios de estado y el cierre también se pueden reenviar sin efecto doble.
+
+Pendiente: evidencias (fotos y firma), facturación de la comisión en Authoriza al superar el umbral y el puente con Shotra.
+
 ## Modelo de datos
 
 - `Technician`: extiende al usuario de Authoriza (`authorizaUserId` = `sub` del JWT).
