@@ -6,7 +6,7 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // En producción el CORS lo responde nginx (deploy/nginx/cyclonet.conf del repo cyclonet).
+  // En producción el CORS lo responde nginx (/etc/nginx/conf.d/cyclonet.conf en el servidor).
   if (process.env.DISABLE_CORS !== 'true') {
     app.enableCors({
       origin: [
