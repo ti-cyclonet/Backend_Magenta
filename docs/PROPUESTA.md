@@ -66,7 +66,9 @@ Magenta cobra por los beneficios de la herramienta, no por conseguir el trabajo.
 - **Cuándo:** al pasar una OT a `COMPLETED` con valor cobrado (`chargedAmount`) mayor que cero. Una OT cancelada o sin valor no genera cargo.
 - **A quién:** al técnico, por **todas** sus OT, vengan de Shotra o de clientes propios.
 - **Cuánto:** lo configura el administrador en **Authoriza → Configuración → Comisiones**, por periodo (mes), junto con las de Shotra e InOut. Valor inicial: **2 %** del valor cobrado, con tope de **$10.000 COP por OT** (por confirmar). Se aplica el esquema del mes en que se cierra la OT, y los cambios no son retroactivos.
-- **Facturación:** igual que en Shotra. Los cargos se acumulan por mes (`CommissionCharge`) y se facturan en Authoriza al superar el umbral mensual del esquema; si no se supera, pasan al mes siguiente. El contrato `MAGENTA COMISIONES` se crea en Authoriza la primera vez. El técnico paga en FactoNet.
+- **Contrato de uso:** al registrarse, Authoriza le crea al técnico su contrato de uso (paquete `MAGENTA COMISIONES`, valor 0, mensual, día de pago 1), con el rol `tecnicoMagenta` ligado a él.
+- **Facturación:** igual que en Shotra. Los cargos (`CommissionCharge`) se acumulan; desde el día de corte (5 días antes del día 1, hora de Colombia), a quien supere el mínimo del esquema ($12.000 al inicio) se le emite una factura en Authoriza ligada a su contrato de uso, con todo lo acumulado. Si no llega al mínimo, sigue acumulando. El técnico paga en FactoNet.
+- **Impago:** el ciclo de Authoriza. A los 15 días del día de pago se suspende el contrato de uso y a los 20 se cancela, y con él se desactiva `tecnicoMagenta`: el técnico pierde el acceso a Magenta. `adminInvoices` queda activo para que pueda pagar en FactoNet.
 
 ### Doble cobro (explícito)
 
@@ -74,21 +76,16 @@ En un trabajo conseguido por Shotra, **el técnico paga dos comisiones distintas
 
 | Quién cobra | Por qué | Cuánto (hoy) |
 |---|---|---|
-| **Shotra** | Intermediación: le consiguió el contrato. | 10 % (plan FREE) o 5 % (plan PRO), tope $50.000 por contrato |
+| **Shotra** | Intermediación: le consiguió el contrato. | 10 %, tope $50.000 por contrato |
 | **Magenta** | Uso de la herramienta para ejecutar y administrar el trabajo. | 2 %, tope $10.000 por OT (propuesto) |
 
-Ejemplo: un mantenimiento de aire de **$150.000** conseguido por Shotra (plan FREE) le cuesta al técnico **$15.000** de Shotra **+ $3.000** de Magenta = **$18.000** (12 %). El mismo trabajo con un cliente propio solo paga los **$3.000** de Magenta.
+Ejemplo: un mantenimiento de aire de **$150.000** conseguido por Shotra le cuesta al técnico **$15.000** de Shotra **+ $3.000** de Magenta = **$18.000** (12 %). El mismo trabajo con un cliente propio solo paga los **$3.000** de Magenta.
 
-Son dos facturas separadas en Authoriza (una por cada contrato de comisiones), y así debe verlo el técnico en su estado de cuenta. Se cobran dos veces porque son dos servicios distintos, no por error.
+Son dos facturas separadas en Authoriza (una por cada contrato de uso), y así debe verlo el técnico en su estado de cuenta. Se cobran dos veces porque son dos servicios distintos, no por error.
 
-## Paquetes: beneficios que suman
+## Sin planes
 
-- **Acceso base (plan `BASE`, sin paquete):** toda la app, comisión estándar desde el primer trabajo. Se da al registrarse (`POST /api/auth/register-magenta` o `activate-magenta` en Authoriza) con el rol `tecnicoMagenta` y `adminInvoices` (para pagar en FactoNet), sin contrato.
-- **Paquetes de beneficios (opcionales, de pago mensual):** nunca habilitan ni recortan funciones. Ideas acordadas para más adelante:
-  - Ahorro en comisión (tasa menor), mostrando desde cuánto facturado al mes el paquete se paga solo.
-  - Extras: informes con la marca del técnico, recordatorios automáticos a sus clientes, más espacio para fotos.
-  - **Paquete combinado del ecosistema (Shotra + Magenta), fase 2:** comisión de Magenta en 0 % en las OT que vienen de Shotra, lo que elimina el doble cobro para quien lo pague.
-- Si un paquete de beneficios se cancela, el técnico vuelve al acceso base; no pierde la app.
+Magenta, como Shotra, **no tiene planes ni paquetes**: todos los técnicos usan la herramienta completa y pagan la misma comisión desde la primera OT. Lo que se cobra es la comisión; el contrato de uso solo es el soporte para facturarla.
 
 ### Riesgo conocido
 
