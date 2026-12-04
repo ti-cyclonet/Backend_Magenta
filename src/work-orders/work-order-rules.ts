@@ -25,8 +25,13 @@ export function isClosed(status: WorkOrderStatus): boolean {
   return status === 'COMPLETED' || status === 'CANCELLED';
 }
 
-export function formatWorkOrderCode(n: number | bigint): string {
-  return `MGT-${String(n).padStart(5, '0')}`;
+/**
+ * Códigos de Magenta: MGT-<cuenta>-<consecutivo>, p. ej. MGT-001-00001. El
+ * número de cuenta se rellena a 3 dígitos y el consecutivo a 5, y los dos
+ * crecen sin tope (MGT-1000-100000). Cada cuenta numera lo suyo desde 1.
+ */
+export function formatWorkOrderCode(accountNumber: number, seq: number): string {
+  return `MGT-${String(accountNumber).padStart(3, '0')}-${String(seq).padStart(5, '0')}`;
 }
 
 /** Total de una línea de costo, al centavo. */

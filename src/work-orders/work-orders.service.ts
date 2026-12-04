@@ -97,24 +97,50 @@ export class WorkOrdersService {
       if (equipment.clientId !== client.id) throw new BadRequestException('El equipo no es de ese cliente');
     }
 
-    const [{ n }] = await this.prisma.$queryRaw<{ n: bigint }[]>`SELECT nextval('work_order_code_seq') AS n`;
     const hasCoords = dto.latitude != null && dto.longitude != null;
-    return this.prisma.workOrder.create({
-      data: {
-        id: dto.id,
-        code: formatWorkOrderCode(n),
-        technicianId,
-        clientId: client.id,
-        equipmentId: dto.equipmentId,
-        kind: dto.kind,
-        title: dto.title,
-        description: dto.description,
-        scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : undefined,
-        durationMinutes: dto.durationMinutes,
-        address: dto.address ?? client.address,
-        latitude: hasCoords ? dto.latitude : client.latitude,
-        longitude: hasCoords ? dto.longitude : client.longitude,
-      },
+    try {
+      return await this.createWithCode(technicianId, dto, client, hasCoords);
+    } catch (err) {
+      // El mismo id llegó dos veces a la vez (reenvío sin conexión): se
+      // revierte el consecutivo y se devuelve la OT que quedó.
+      if (dto.id && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const existing = await this.prisma.workOrder.findUnique({ where: { id: dto.id } });
+        if (existing) return assertSameOwner(existing, technicianId)!;
+      }
+      throw err;
+    }
+  }
+
+  private createWithCode(
+    technicianId: string,
+    dto: CreateWorkOrderDto,
+    client: { id: string; address: string | null; latitude: number | null; longitude: number | null },
+    hasCoords: boolean,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      // UPDATE ... RETURNING: dos OT creadas a la vez reciben consecutivos distintos.
+      const account = await tx.technician.update({
+        where: { id: technicianId },
+        data: { workOrderSeq: { increment: 1 } },
+        select: { accountNumber: true, workOrderSeq: true },
+      });
+      return tx.workOrder.create({
+        data: {
+          id: dto.id,
+          code: formatWorkOrderCode(account.accountNumber, account.workOrderSeq),
+          technicianId,
+          clientId: client.id,
+          equipmentId: dto.equipmentId,
+          kind: dto.kind,
+          title: dto.title,
+          description: dto.description,
+          scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : undefined,
+          durationMinutes: dto.durationMinutes,
+          address: dto.address ?? client.address,
+          latitude: hasCoords ? dto.latitude : client.latitude,
+          longitude: hasCoords ? dto.longitude : client.longitude,
+        },
+      });
     });
   }
 
