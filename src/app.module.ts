@@ -11,6 +11,7 @@ import { TechniciansModule } from './technicians/technicians.module';
 import { ClientsModule } from './clients/clients.module';
 import { EquipmentModule } from './equipment/equipment.module';
 import { WorkOrdersModule } from './work-orders/work-orders.module';
+import { BillingModule } from './billing/billing.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { WorkOrdersModule } from './work-orders/work-orders.module';
     ClientsModule,
     EquipmentModule,
     WorkOrdersModule,
+    BillingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

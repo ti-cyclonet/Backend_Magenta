@@ -44,10 +44,20 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | `POST /api/work-orders/:id/complete` | Cierre: `chargedAmount`, checklist (los ítems obligatorios se exigen, salvo las fotos), estado del equipo y próximo mantenimiento. Devenga la comisión de Magenta con el esquema del mes del cierre (hora del servidor). Cerrar dos veces no cobra dos veces. |
 | `/api/work-orders/:id/costs` | Costos de la OT (mano de obra, repuestos, desplazamiento, otros); también después del cierre. |
 | `GET /api/work-orders/summary?period=YYYY-MM` | OT cerradas en el mes, ingresos, costos, comisión y utilidad. |
+| `GET /api/commissions/statement` | Estado de cuenta: acumulado (por facturar), facturado (por pagar en FactoNet), pagado, mínimo y próximo corte. |
 
 Sin conexión: las altas (`clients`, `equipment`, `work-orders`, `costs`) aceptan el `id` (UUID) generado en el teléfono; reenviarlas devuelve el registro existente. Los cambios de estado y el cierre también se pueden reenviar sin efecto doble.
 
-Pendiente: evidencias (fotos y firma), facturación de la comisión en Authoriza al superar el umbral y el puente con Shotra.
+### Facturación de la comisión
+
+Al registrarse, Authoriza le crea al técnico su **contrato de uso** (paquete `MAGENTA COMISIONES`) con `tecnicoMagenta` ligado a él. `src/billing/` hace el resto:
+
+- Desde el día de corte (5 días antes del día 1, hora de Colombia) y hasta fin de mes, corre a diario a las 6:00: a cada técnico cuyo acumulado (`ACCRUED`, de cualquier mes) supere el mínimo del esquema le emite **una** factura en Authoriza, ligada a su contrato de uso (`POST /api/auth/internal/usage-contract` y `POST /api/invoices`). Quien no llega al mínimo sigue acumulando.
+- Los cargos se reservan (`invoicedPeriodKey`) antes de llamar a Authoriza y se liberan si falla: no se factura dos veces.
+- Cada 2 horas concilia los pagos: factura `Paid` en Authoriza → cargos `PAID`.
+- Impago: el ciclo de Authoriza suspende el contrato (día de pago + 15) y lo cancela (+ 20), con lo que se desactiva `tecnicoMagenta`.
+
+Pendiente: evidencias (fotos y firma) y el puente con Shotra.
 
 ## Modelo de datos
 
