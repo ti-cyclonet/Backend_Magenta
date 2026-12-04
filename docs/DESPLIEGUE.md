@@ -2,10 +2,10 @@
 
 Magenta corre en el mismo EC2 que el resto de CycloNet (`ec2-user@3.95.90.144`), como el contenedor `cyclonet-magenta-api` en `127.0.0.1:4300`, detrás de nginx en `https://api.cyclonet.com.co/api/magenta/`. La base de datos es `MagentaDB` en la RDS compartida.
 
-Se sigue el mismo patrón que Shotra (`deploy/DESPLIEGUE_SHOTRA.md` del repo `cyclonet`). Hay que tener en cuenta dos cosas del servidor:
+Se sigue el mismo patrón que Shotra (`deploy/DESPLIEGUE_SHOTRA.md`, en la carpeta de trabajo CycloNet). Hay que tener en cuenta dos cosas del servidor:
 
-- `/opt/cyclonet/deploy/` **no** es una copia del `deploy/` del repo: su `docker-compose.prod.yml` y su `.env` se editan a mano. Lo que se agregue al repo no llega solo.
-- nginx usa `/etc/nginx/conf.d/cyclonet.conf`. `deploy/nginx/cyclonet.conf` del repo es una copia exacta, así que se cambia allí y después se lleva al servidor (`deploy/nginx/README.md`).
+- `/opt/cyclonet/deploy/` **no** es una copia del `deploy/` local: su `docker-compose.prod.yml` y su `.env` se editan a mano en el servidor.
+- nginx usa `/etc/nginx/conf.d/cyclonet.conf`. `deploy/nginx/cyclonet.conf` (carpeta CycloNet, no versionado) es una copia exacta: se cambia allí y después se lleva al servidor (`deploy/nginx/README.md`).
 
 Hágalo en este orden. El paso 7 (merge a `master`) dispara el despliegue automático, así que el servidor tiene que estar listo antes.
 
@@ -82,7 +82,7 @@ Valide con `docker-compose -f docker-compose.prod.yml config --services | grep m
 
 ## 5. nginx
 
-El bloque `location /api/magenta/` ya está en `deploy/nginx/cyclonet.conf` del repo `cyclonet` (rama `feat/magenta-nginx`). Llévelo al servidor con los pasos de `deploy/nginx/README.md`: backup, copia, `nginx -t` y recarga.
+El bloque `location /api/magenta/` ya está en la copia local `deploy/nginx/cyclonet.conf` (carpeta CycloNet). Llévelo al servidor con los pasos de `deploy/nginx/README.md`: backup, copia, `nginx -t` y recarga.
 
 ## 6. Primer despliegue, migración y seed
 
