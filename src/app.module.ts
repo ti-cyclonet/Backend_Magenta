@@ -7,9 +7,23 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { MagentaAccessGuard } from './auth/guards/magenta-access.guard';
 import { HealthModule } from './health/health.module';
 import { CommissionsModule } from './commissions/commissions.module';
+import { TechniciansModule } from './technicians/technicians.module';
+import { ClientsModule } from './clients/clients.module';
+import { EquipmentModule } from './equipment/equipment.module';
+import { WorkOrdersModule } from './work-orders/work-orders.module';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), PrismaModule, AuthModule, HealthModule, CommissionsModule],
+  imports: [
+    ScheduleModule.forRoot(),
+    PrismaModule,
+    AuthModule,
+    HealthModule,
+    CommissionsModule,
+    TechniciansModule,
+    ClientsModule,
+    EquipmentModule,
+    WorkOrdersModule,
+  ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: MagentaAccessGuard },
