@@ -45,12 +45,11 @@ Producción: contenedor `cyclonet-magenta-api` en el EC2 del ecosistema, detrás
 
 Pasos del primer despliegue (bases de datos, compose y `.env` del servidor, nginx, secreto `EC2_SSH_KEY`): [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
 
-Estado al 2 de diciembre de 2026:
+Desplegado el 4 de diciembre de 2026:
 
 - [x] App **Magenta**, rol `tecnicoMagenta` y paquete **MAGENTA COMISIONES** en Authoriza (seeds; se crean al arrancar Authoriza).
 - [x] Registro de técnicos en Authoriza (`/api/auth/register-magenta`, `verify-magenta`, `activate-magenta`): acceso base sin paquete.
-- [x] Migración inicial de Prisma y workflow de despliegue.
-- [ ] Bases `MagentaDB` y `magenta_staging` en RDS.
-- [ ] Servicio `magenta-api` en el compose y el `.env` del servidor.
-- [ ] Bloque `/api/magenta/` de nginx aplicado en el servidor.
-- [ ] Secreto `EC2_SSH_KEY` en el repo.
+- [x] Bases `MagentaDB` (migración inicial y seed aplicados) y `magenta_staging` en RDS.
+- [x] Servicio `magenta-api` en el compose y `MAGENTA_DATABASE_URL` en el `.env` del servidor.
+- [x] Bloque `/api/magenta/` de nginx aplicado en el servidor.
+- [x] Secreto `EC2_SSH_KEY` en el repo; el workflow de despliegue corre en verde.
