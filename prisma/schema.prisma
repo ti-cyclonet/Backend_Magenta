@@ -17,6 +17,13 @@ datasource db {
 model Technician {
   id              String   @id @default(uuid())
   authorizaUserId String   @unique // id del usuario en Authoriza (sub del JWT)
+
+  // Número de cuenta: va en todos los códigos que genera Magenta para el
+  // técnico (MGT-001-00001). Se asigna al crearlo y no cambia. En la fase 2,
+  // una empresa tendrá su propio número de cuenta para sus técnicos.
+  accountNumber   Int      @unique @default(autoincrement())
+  // Último consecutivo de OT de esta cuenta (se incrementa de forma atómica).
+  workOrderSeq    Int      @default(0)
   email           String   @unique
   displayName     String
   phone           String?
@@ -141,7 +148,7 @@ enum EquipmentStatus {
 // ─── Orden de trabajo (OT) ─────────────────────────────────────────────────────
 model WorkOrder {
   id             String   @id @default(uuid())
-  code           String   @unique // MGT-00001
+  code           String   @unique // MGT-<cuenta>-<consecutivo>: MGT-001-00001
   technicianId   String
   technician     Technician @relation(fields: [technicianId], references: [id])
   clientId       String

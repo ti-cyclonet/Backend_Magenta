@@ -39,7 +39,7 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | `/api/clients` | Listar (`q`, `includeArchived`), ver (con equipos y últimas OT), crear, editar, archivar (`DELETE`). |
 | `/api/equipment-types` | Tipos globales más los propios. Crear y editar solo los propios. |
 | `/api/equipment` | Listar (`clientId`, `typeId`, `status`, `q`, `dueBefore` para mantenimientos vencidos), hoja de vida (`GET :id`), crear, editar, archivar. Los `attributes` se validan contra los campos del tipo. |
-| `/api/work-orders` | Listar (`status`, `clientId`, `equipmentId`; `from`/`to` = agenda), ver (con costos, comisión y `totals`), crear (código `MGT-00001`), editar mientras esté abierta. |
+| `/api/work-orders` | Listar (`status`, `clientId`, `equipmentId`; `from`/`to` = agenda), ver (con costos, comisión y `totals`), crear (código `MGT-<cuenta>-<consecutivo>`, p. ej. `MGT-001-00001`: cada técnico numera sus OT desde 1), editar mientras esté abierta. |
 | `POST /api/work-orders/:id/status` | `IN_PROGRESS`, `ON_HOLD` o `CANCELLED` (con `reason`). |
 | `POST /api/work-orders/:id/complete` | Cierre: `chargedAmount`, checklist (los ítems obligatorios se exigen, salvo las fotos), estado del equipo y próximo mantenimiento. Devenga la comisión de Magenta con el esquema del mes del cierre (hora del servidor). Cerrar dos veces no cobra dos veces. |
 | `/api/work-orders/:id/costs` | Costos de la OT (mano de obra, repuestos, desplazamiento, otros); también después del cierre. |
@@ -51,7 +51,7 @@ Pendiente: evidencias (fotos y firma), facturación de la comisión en Authoriza
 
 ## Modelo de datos
 
-- `Technician`: extiende al usuario de Authoriza (`authorizaUserId` = `sub` del JWT).
+- `Technician`: extiende al usuario de Authoriza (`authorizaUserId` = `sub` del JWT). `accountNumber` es su número de cuenta, fijo, que va en todos los códigos que Magenta genera para él (`MGT-001-…`); en la fase 2 una empresa tendrá el suyo.
 - `Client` y `Equipment`: clientes del técnico y hoja de vida de sus equipos.
 - `EquipmentType`: plantilla de campos y checklist por tipo de equipo (`technicianId` null = global).
 - `WorkOrder`: la OT. `source` = `DIRECT` o `SHOTRA` (con `shotraContractId`). Evidencias en `WorkOrderEvidence`; costos en `WorkOrderCost`.
