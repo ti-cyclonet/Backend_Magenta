@@ -17,8 +17,9 @@ describe('estados de la OT', () => {
 
 describe('utilidades', () => {
   it('formatea el código', () => {
-    expect(formatWorkOrderCode(7)).toBe('MGT-00007');
-    expect(formatWorkOrderCode(BigInt(123456))).toBe('MGT-123456');
+    expect(formatWorkOrderCode(1, 1)).toBe('MGT-001-00001');
+    expect(formatWorkOrderCode(15, 42)).toBe('MGT-015-00042');
+    expect(formatWorkOrderCode(1000, 123456)).toBe('MGT-1000-123456');
   });
 
   it('redondea el total del costo al centavo', () => {

@@ -103,3 +103,29 @@ describe('WorkOrdersService.complete', () => {
     expect(calls.chargeCreate).toHaveLength(0);
   });
 });
+
+describe('WorkOrdersService.create', () => {
+  it('el código lleva el número de cuenta del técnico y su consecutivo', async () => {
+    const account = { accountNumber: 15, workOrderSeq: 41 };
+    const created: any[] = [];
+    const tx = {
+      technician: {
+        update: jest.fn(async (args) => {
+          expect(args.data).toEqual({ workOrderSeq: { increment: 1 } });
+          account.workOrderSeq += 1;
+          return { ...account };
+        }),
+      },
+      workOrder: { create: jest.fn(async (args) => { created.push(args.data); return args.data; }) },
+    };
+    const prisma: any = { $transaction: jest.fn(async (fn) => fn(tx)) };
+    const clients: any = { own: jest.fn(async () => ({ id: 'c-1', address: 'Cra 1', latitude: null, longitude: null })) };
+    const service = new WorkOrdersService(prisma, clients, {} as any, {} as any);
+
+    await service.create(TECH, { clientId: 'c-1', title: 'Mantenimiento' } as any);
+    await service.create(TECH, { clientId: 'c-1', title: 'Revisión' } as any);
+
+    expect(created.map((d) => d.code)).toEqual(['MGT-015-00042', 'MGT-015-00043']);
+    expect(created[0].address).toBe('Cra 1');
+  });
+});
