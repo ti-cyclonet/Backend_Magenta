@@ -234,6 +234,10 @@ model WorkOrderEvidence {
 
   stage        EvidenceStage @default(AFTER)
   url          String
+  // Id del archivo en Cloudinary (para borrarlo)
+  publicId     String?
+  // Ítem "photo" del checklist que cumple esta foto
+  checklistKey String?
   caption      String?
   takenAt      DateTime?  // hora en el teléfono, aunque se suba después
   publishToShotraPortfolio Boolean @default(false)
