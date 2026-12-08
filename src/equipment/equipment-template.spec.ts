@@ -36,11 +36,14 @@ describe('missingRequiredItems', () => {
   ];
 
   it('lista los obligatorios sin responder; un check debe quedar marcado', () => {
-    expect(missingRequiredItems(checklist, { filtros: false })).toEqual(['Limpieza de filtros', 'Presión']);
+    expect(missingRequiredItems(checklist, { filtros: false }, ['foto'])).toEqual(['Limpieza de filtros', 'Presión']);
   });
 
-  it('las fotos aún no bloquean el cierre', () => {
-    expect(missingRequiredItems(checklist, { filtros: true, presion: 0 })).toEqual([]);
+  it('una foto obligatoria exige una evidencia ligada a su clave', () => {
+    expect(missingRequiredItems(checklist, { filtros: true, presion: 0 })).toEqual(['Foto final']);
+    expect(missingRequiredItems(checklist, { filtros: true, presion: 0, foto: true })).toEqual(['Foto final']);
+    expect(missingRequiredItems(checklist, { filtros: true, presion: 0 }, ['otra'])).toEqual(['Foto final']);
+    expect(missingRequiredItems(checklist, { filtros: true, presion: 0 }, ['foto'])).toEqual([]);
   });
 
   it('sin plantilla no exige nada', () => {

@@ -80,7 +80,11 @@ export class WorkOrdersService {
   private async own(technicianId: string, id: string) {
     const wo = await this.prisma.workOrder.findFirst({
       where: { id, technicianId },
-      include: { equipment: { include: { type: true } } },
+      include: {
+        equipment: { include: { type: true } },
+        // Fotos ligadas a ítems del checklist (para los ítems "photo" obligatorios)
+        evidence: { where: { checklistKey: { not: null } }, select: { checklistKey: true } },
+      },
     });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');
     return wo;
@@ -205,7 +209,8 @@ export class WorkOrdersService {
     }
 
     const checklist = { ...asObject(wo.checklist), ...(dto.checklist ?? {}) };
-    const missing = missingRequiredItems(wo.equipment?.type.checklist, checklist);
+    const photoKeys = (wo.evidence ?? []).map((e) => e.checklistKey as string);
+    const missing = missingRequiredItems(wo.equipment?.type.checklist, checklist, photoKeys);
     if (missing.length) {
       throw new BadRequestException(`Faltan ítems obligatorios del checklist: ${missing.join(', ')}`);
     }

@@ -83,6 +83,22 @@ describe('WorkOrdersService.complete', () => {
     await expect(service.complete(TECH, 'wo-1', { chargedAmount: 1000 } as any)).rejects.toThrow(BadRequestException);
   });
 
+  it('una foto obligatoria del checklist exige una evidencia ligada a ella', async () => {
+    const type = {
+      checklist: [
+        { key: 'filtros', label: 'Filtros', type: 'check', required: true },
+        { key: 'foto-final', label: 'Foto final', type: 'photo', required: true },
+      ],
+    };
+    const equipment = { id: 'eq-1', lastMaintenanceAt: null, type };
+    const sinFoto = setup({ equipment });
+    await expect(sinFoto.service.complete(TECH, 'wo-1', { chargedAmount: 1000 } as any)).rejects.toThrow('Foto final');
+
+    const conFoto = setup({ equipment, evidence: [{ checklistKey: 'foto-final' }] });
+    await conFoto.service.complete(TECH, 'wo-1', { chargedAmount: 1000 } as any);
+    expect(conFoto.wo.status).toBe('COMPLETED');
+  });
+
   it('no cierra una OT cancelada', async () => {
     const { service } = setup({ status: 'CANCELLED' });
     await expect(service.complete(TECH, 'wo-1', { chargedAmount: 1000 } as any)).rejects.toThrow(ConflictException);

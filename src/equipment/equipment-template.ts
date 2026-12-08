@@ -61,17 +61,28 @@ export function attributeErrors(fieldDefs: unknown, attributes: Record<string, u
 
 /**
  * Ítems obligatorios del checklist sin responder. Un ítem "check" obligatorio
- * debe quedar marcado (true). Los de tipo "photo" se validan con las
- * evidencias, que todavía no existen: por ahora no bloquean el cierre.
+ * debe quedar marcado (true); uno "photo", tener al menos una evidencia ligada
+ * a su clave (`photoKeys`).
  */
-export function missingRequiredItems(checklistDefs: unknown, answers: Record<string, unknown>): string[] {
+export function missingRequiredItems(
+  checklistDefs: unknown,
+  answers: Record<string, unknown>,
+  photoKeys: Iterable<string> = [],
+): string[] {
+  const photos = new Set(photoKeys);
   return asArray<ChecklistItemDef>(checklistDefs)
-    .filter((item) => item.required && item.type !== 'photo')
+    .filter((item) => item.required)
     .filter((item) => {
+      if (item.type === 'photo') return !photos.has(item.key);
       const value = answers?.[item.key];
       return item.type === 'check' ? value !== true : isBlank(value);
     })
     .map((item) => item.label);
+}
+
+/** Ítem "photo" del checklist con esa clave, o null. */
+export function photoItem(checklistDefs: unknown, key: string): ChecklistItemDef | null {
+  return asArray<ChecklistItemDef>(checklistDefs).find((i) => i.key === key && i.type === 'photo') ?? null;
 }
 
 /** 'Aire acondicionado' → 'aire-acondicionado'. */

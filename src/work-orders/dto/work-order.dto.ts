@@ -3,7 +3,7 @@ import {
   IsDateString, IsEnum, IsInt, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches,
   Max, MaxLength, Min, MinLength,
 } from 'class-validator';
-import { CostKind, EquipmentStatus, WorkOrderKind, WorkOrderStatus } from '@prisma/client';
+import { CostKind, EquipmentStatus, EvidenceStage, WorkOrderKind, WorkOrderStatus } from '@prisma/client';
 
 export class CreateWorkOrderDto {
   /** UUID generado en el teléfono (trabajo sin conexión). */
@@ -143,3 +143,24 @@ export class CostDto {
 }
 
 export class UpdateCostDto extends PartialType(OmitType(CostDto, ['id'] as const)) {}
+
+/** Campos que acompañan la foto (multipart/form-data, campo "file"). */
+export class EvidenceDto {
+  /** UUID generado en el teléfono: reintentar la subida no la duplica. */
+  @IsUUID()
+  id: string;
+
+  @IsOptional() @IsEnum(EvidenceStage)
+  stage?: EvidenceStage;
+
+  /** Ítem "photo" del checklist que cumple esta foto. */
+  @IsOptional() @IsString() @MaxLength(60)
+  checklistKey?: string;
+
+  @IsOptional() @IsString() @MaxLength(200)
+  caption?: string;
+
+  /** Hora en que se tomó la foto en el teléfono. */
+  @IsOptional() @IsDateString()
+  takenAt?: string;
+}

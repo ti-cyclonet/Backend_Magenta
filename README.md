@@ -41,7 +41,10 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | `/api/equipment` | Listar (`clientId`, `typeId`, `status`, `q`, `dueBefore` para mantenimientos vencidos), hoja de vida (`GET :id`), crear, editar, archivar. Los `attributes` se validan contra los campos del tipo. |
 | `/api/work-orders` | Listar (`status`, `clientId`, `equipmentId`; `from`/`to` = agenda), ver (con costos, comisión y `totals`), crear (código `MGT-<cuenta>-<consecutivo>`, p. ej. `MGT-001-00001`: cada técnico numera sus OT desde 1), editar mientras esté abierta. |
 | `POST /api/work-orders/:id/status` | `IN_PROGRESS`, `ON_HOLD` o `CANCELLED` (con `reason`). |
-| `POST /api/work-orders/:id/complete` | Cierre: `chargedAmount`, checklist (los ítems obligatorios se exigen, salvo las fotos), estado del equipo y próximo mantenimiento. Devenga la comisión de Magenta con el esquema del mes del cierre (hora del servidor). Cerrar dos veces no cobra dos veces. |
+| `POST /api/work-orders/:id/complete` | Cierre: `chargedAmount`, checklist (los ítems obligatorios se exigen; un ítem *foto* obligatorio necesita una evidencia con su `checklistKey`), estado del equipo y próximo mantenimiento. Devenga la comisión de Magenta con el esquema del mes del cierre (hora del servidor). Cerrar dos veces no cobra dos veces. |
+| `POST /api/work-orders/:id/evidence` | Foto de evidencia (multipart: `file` + `id` UUID del teléfono, `stage`, `checklistKey`, `caption`, `takenAt`). Hasta 8 MB y 30 por OT; va a Cloudinary (`magenta/evidencias/...`). Reintentar con el mismo `id` no la duplica. |
+| `DELETE /api/work-orders/:id/evidence/:evidenceId` | Quita una foto (y el archivo). |
+| `PUT /api/work-orders/:id/signature` | Firma del cliente (PNG multipart, hasta 0,5 MB); volver a firmar la reemplaza. |
 | `/api/work-orders/:id/costs` | Costos de la OT (mano de obra, repuestos, desplazamiento, otros); también después del cierre. |
 | `GET /api/work-orders/summary?period=YYYY-MM` | OT cerradas en el mes, ingresos, costos, comisión y utilidad. |
 | `GET /api/commissions/statement` | Estado de cuenta: acumulado (por facturar), facturado (por pagar en FactoNet), pagado, mínimo y próximo corte. |
@@ -57,7 +60,9 @@ Al registrarse, Authoriza le crea al técnico su **contrato de uso** (paquete `M
 - Cada 2 horas concilia los pagos: factura `Paid` en Authoriza → cargos `PAID`.
 - Impago: el ciclo de Authoriza suspende el contrato (día de pago + 15) y lo cancela (+ 20), con lo que se desactiva `tecnicoMagenta`.
 
-Pendiente: evidencias (fotos y firma) y el puente con Shotra.
+Fotos y firma solo se cambian mientras la OT está abierta; en una OT terminada o cancelada quedan fijas. Necesitan las variables `CLOUDINARY_*` (la misma cuenta de Shotra).
+
+Pendiente: el puente con Shotra.
 
 ## Modelo de datos
 
