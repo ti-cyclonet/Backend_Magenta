@@ -1,13 +1,18 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes } from '@nestjs/swagger';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthUser } from '../auth/jwt.strategy';
 import { TechniciansService } from '../technicians/technicians.service';
 import {
-  ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, ListWorkOrdersQuery, SummaryQuery,
+  ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, EvidenceDto, ListWorkOrdersQuery, SummaryQuery,
   UpdateCostDto, UpdateWorkOrderDto,
 } from './dto/work-order.dto';
 import { WorkOrdersService } from './work-orders.service';
+import { EvidenceService, MAX_PHOTO_BYTES, MAX_SIGNATURE_BYTES, UploadedImage } from './evidence.service';
 
 @ApiTags('work-orders')
 @ApiBearerAuth()
@@ -15,6 +20,7 @@ import { WorkOrdersService } from './work-orders.service';
 export class WorkOrdersController {
   constructor(
     private readonly workOrders: WorkOrdersService,
+    private readonly evidence: EvidenceService,
     private readonly technicians: TechniciansService,
   ) {}
 
@@ -80,5 +86,39 @@ export class WorkOrdersController {
     @Param('costId', ParseUUIDPipe) costId: string,
   ) {
     return this.workOrders.removeCost(await this.tech(user), id, costId);
+  }
+
+  /** Foto de evidencia (multipart: "file" + campos de EvidenceDto). Reintentar con el mismo id no la duplica. */
+  @Post(':id/evidence')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_PHOTO_BYTES, files: 1 } }))
+  async addEvidence(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: EvidenceDto,
+    @UploadedFile() file: UploadedImage | undefined,
+  ) {
+    return this.evidence.add(await this.tech(user), id, dto, file);
+  }
+
+  @Delete(':id/evidence/:evidenceId')
+  async removeEvidence(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('evidenceId', ParseUUIDPipe) evidenceId: string,
+  ) {
+    return this.evidence.remove(await this.tech(user), id, evidenceId);
+  }
+
+  /** Firma del cliente (PNG, multipart "file"). Volver a firmar la reemplaza. */
+  @Put(':id/signature')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_SIGNATURE_BYTES, files: 1 } }))
+  async setSignature(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedImage | undefined,
+  ) {
+    return this.evidence.setSignature(await this.tech(user), id, file);
   }
 }
