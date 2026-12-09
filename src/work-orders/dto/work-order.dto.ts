@@ -63,6 +63,10 @@ export class ChangeStatusDto {
   /** Obligatorio al cancelar. */
   @IsOptional() @IsString() @MaxLength(500)
   reason?: string;
+
+  /** Hora del cambio en el teléfono (sin conexión): es la hora de inicio de la OT. */
+  @IsOptional() @IsDateString()
+  at?: string;
 }
 
 export class CompleteWorkOrderDto {

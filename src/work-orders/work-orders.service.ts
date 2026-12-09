@@ -176,8 +176,13 @@ export class WorkOrdersService {
     }
 
     const now = new Date();
+    // Sin conexión, el cambio llega después: vale la hora del teléfono (no en el futuro).
+    const at = dto.at ? new Date(dto.at) : now;
+    if (at.getTime() > now.getTime() + CLOCK_SKEW_MS) {
+      throw new BadRequestException('La hora del cambio no puede estar en el futuro');
+    }
     const data: Prisma.WorkOrderUpdateManyMutationInput = { status: to };
-    if (to === 'IN_PROGRESS' && !wo.startedAt) data.startedAt = now;
+    if (to === 'IN_PROGRESS' && !wo.startedAt) data.startedAt = at;
     if (to === 'CANCELLED') Object.assign(data, { cancelledAt: now, cancelReason: dto.reason!.trim() });
 
     // Condicional: si otra petición cambió el estado en el medio, no se pisa.
@@ -320,9 +325,9 @@ export class WorkOrdersService {
 
   async removeCost(technicianId: string, workOrderId: string, costId: string) {
     await this.openForCosts(technicianId, workOrderId);
+    // Repetir el borrado (reenvío sin conexión) no falla.
     const { count } = await this.prisma.workOrderCost.deleteMany({ where: { id: costId, workOrderId } });
-    if (count === 0) throw new NotFoundException('Costo no encontrado');
-    return { deleted: true };
+    return { deleted: count > 0 };
   }
 
   // ─── Resumen del mes ───────────────────────────────────────────────────────
