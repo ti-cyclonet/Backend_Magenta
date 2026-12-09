@@ -41,6 +41,7 @@ model Technician {
   equipmentTypes  EquipmentType[]
   workOrders      WorkOrder[]
   commissionCharges CommissionCharge[]
+  costPresets     CostPreset[]
 
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -283,6 +284,25 @@ model WorkOrderCost {
 
   @@index([workOrderId])
   @@map("work_order_costs")
+}
+
+/// Precios frecuentes del técnico (visita, repuestos, desplazamiento...):
+/// se eligen con un toque al agregar un costo a una OT y se pueden editar.
+model CostPreset {
+  id           String   @id @default(uuid())
+  technicianId String
+  technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+
+  kind         CostKind
+  description  String
+  quantity     Float    @default(1)
+  unitCost     Float
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([technicianId])
+  @@map("cost_presets")
 }
 
 enum CostKind {
