@@ -39,7 +39,8 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
     equipment: { update: jest.fn(async (args) => { calls.equipmentUpdate.push(args); }) },
   };
   const prisma: any = {
-    workOrder: { findFirst: jest.fn(async () => ({ ...wo })) },
+    workOrder: { findFirst: jest.fn(async () => ({ ...wo })), updateMany: tx.workOrder.updateMany },
+    workOrderCost: { deleteMany: jest.fn(async (args) => ({ count: args.where.id === 'cost-1' ? 1 : 0 })) },
     $transaction: jest.fn(async (fn) => fn(tx)),
   };
   const schemes: any = {
@@ -143,5 +144,26 @@ describe('WorkOrdersService.create', () => {
 
     expect(created.map((d) => d.code)).toEqual(['MGT-015-00042', 'MGT-015-00043']);
     expect(created[0].address).toBe('Cra 1');
+  });
+});
+
+describe('WorkOrdersService sin conexión', () => {
+  it('al iniciar vale la hora del teléfono', async () => {
+    const { service, wo } = setup({ status: 'SCHEDULED', startedAt: null });
+    const at = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    await service.changeStatus(TECH, 'wo-1', { status: 'IN_PROGRESS', at } as any);
+    expect(wo.startedAt).toEqual(new Date(at));
+  });
+
+  it('rechaza una hora de inicio en el futuro', async () => {
+    const { service } = setup({ status: 'SCHEDULED', startedAt: null });
+    const at = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    await expect(service.changeStatus(TECH, 'wo-1', { status: 'IN_PROGRESS', at } as any)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('repetir el borrado de un costo no falla', async () => {
+    const { service } = setup();
+    await expect(service.removeCost(TECH, 'wo-1', 'cost-1')).resolves.toEqual({ deleted: true });
+    await expect(service.removeCost(TECH, 'wo-1', 'ya-borrado')).resolves.toEqual({ deleted: false });
   });
 });
