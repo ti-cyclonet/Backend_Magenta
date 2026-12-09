@@ -36,6 +36,7 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | Ruta | Qué hace |
 |---|---|
 | `GET` / `PATCH /api/technicians/me` | Perfil del técnico. La primera llamada lo crea a partir del token (el registro lo hace Authoriza). |
+| `/api/cost-presets` | Precios frecuentes del técnico (visita, repuestos, desplazamiento...): listar, crear (con `id` del teléfono), editar (`PATCH /:id`) y borrar (`DELETE /:id`, repetible). Hasta 100. Solo sugieren valores al agregar un costo a una OT; editarlos no cambia los costos ya registrados. |
 | `/api/clients` | Listar (`q`, `includeArchived`), ver (con equipos y últimas OT), crear, editar, archivar (`DELETE`). |
 | `/api/equipment-types` | Tipos globales más los propios. Crear y editar solo los propios. |
 | `/api/equipment` | Listar (`clientId`, `typeId`, `status`, `q`, `dueBefore` para mantenimientos vencidos), hoja de vida (`GET :id`), crear, editar, archivar. Los `attributes` se validan contra los campos del tipo. |
