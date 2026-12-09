@@ -193,6 +193,17 @@ model WorkOrder {
   chargedAmount  Float?
   currency       String   @default("COP")
 
+  // Informe para el cliente por enlace, sin cuenta: token aleatorio de 256 bits
+  // (base64url). Vence a los 90 días; el técnico lo puede desactivar. El informe
+  // no muestra el valor cobrado ni los costos.
+  reportToken          String?   @unique
+  reportTokenExpiresAt DateTime?
+  // Calificación del cliente desde el informe (solo clientes propios: los de
+  // Shotra se califican en Shotra). Una sola vez por OT.
+  clientRating         Int?
+  clientRatingComment  String?
+  clientRatedAt        DateTime?
+
   evidence       WorkOrderEvidence[]
   costs          WorkOrderCost[]
   commissionCharge CommissionCharge?

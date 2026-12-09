@@ -13,6 +13,7 @@ import {
 } from './dto/work-order.dto';
 import { WorkOrdersService } from './work-orders.service';
 import { EvidenceService, MAX_PHOTO_BYTES, MAX_SIGNATURE_BYTES, UploadedImage } from './evidence.service';
+import { ClientReportService } from './client-report.service';
 
 @ApiTags('work-orders')
 @ApiBearerAuth()
@@ -22,6 +23,7 @@ export class WorkOrdersController {
     private readonly workOrders: WorkOrdersService,
     private readonly evidence: EvidenceService,
     private readonly technicians: TechniciansService,
+    private readonly reports: ClientReportService,
   ) {}
 
   private tech(user: AuthUser) {
@@ -120,5 +122,16 @@ export class WorkOrdersController {
     @UploadedFile() file: UploadedImage | undefined,
   ) {
     return this.evidence.setSignature(await this.tech(user), id, file);
+  }
+  /** Enlace del informe para el cliente (sin el valor cobrado). Si ya tiene uno vigente, el mismo. */
+  @Post(':id/report-link')
+  async reportLink(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.reports.issue(await this.tech(user), id);
+  }
+
+  /** Desactiva el enlace del informe. */
+  @Delete(':id/report-link')
+  async revokeReportLink(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.reports.revoke(await this.tech(user), id);
   }
 }

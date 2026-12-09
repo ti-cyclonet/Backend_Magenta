@@ -164,3 +164,12 @@ export class EvidenceDto {
   @IsOptional() @IsDateString()
   takenAt?: string;
 }
+
+/** Calificación del cliente desde el informe por enlace. */
+export class RatingDto {
+  @IsInt() @Min(1) @Max(5)
+  score: number;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  comment?: string;
+}
