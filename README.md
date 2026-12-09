@@ -45,6 +45,10 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | `POST /api/work-orders/:id/evidence` | Foto de evidencia (multipart: `file` + `id` UUID del teléfono, `stage`, `checklistKey`, `caption`, `takenAt`). Hasta 8 MB y 30 por OT; va a Cloudinary (`magenta/evidencias/...`). Reintentar con el mismo `id` no la duplica. |
 | `DELETE /api/work-orders/:id/evidence/:evidenceId` | Quita una foto (y el archivo). |
 | `PUT /api/work-orders/:id/signature` | Firma del cliente (PNG multipart, hasta 0,5 MB); volver a firmar la reemplaza. |
+| `POST /api/work-orders/:id/report-link` | Enlace del informe para el cliente (solo OT terminadas). Token aleatorio de 256 bits que vence a los 90 días; si hay uno vigente, devuelve el mismo. |
+| `DELETE /api/work-orders/:id/report-link` | Desactiva el enlace del informe. |
+| `GET /api/public/reports/:token` | **Público.** Informe de la OT para el cliente, sin cuenta: checklist, fotos, hallazgos, firma y equipo. **No lleva el valor cobrado, los costos, la comisión ni la descripción interna.** 404 si no existe o se desactivó; 410 si venció. |
+| `POST /api/public/reports/:token/rating` | **Público.** Calificación del cliente (`score` 1-5, `comment` opcional), una sola vez por OT. Las OT de Shotra se califican en Shotra (409). |
 | `/api/work-orders/:id/costs` | Costos de la OT (mano de obra, repuestos, desplazamiento, otros); también después del cierre. |
 | `GET /api/work-orders/summary?period=YYYY-MM` | OT cerradas en el mes, ingresos, costos, comisión y utilidad. |
 | `GET /api/commissions/statement` | Estado de cuenta: acumulado (por facturar), facturado (por pagar en FactoNet), pagado, mínimo y próximo corte. |
