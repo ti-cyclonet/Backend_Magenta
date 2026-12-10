@@ -1,24 +1,24 @@
-import { Body, Controller, Headers, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '../auth/decorators/public.decorator';
-import { validInternalKey } from '../common/internal-key';
+import { InternalKeyGuard } from '../common/internal-key.guard';
 import { ShotraBridgeService } from './shotra-bridge.service';
 import { ShotraContractDto } from './shotra-contract.dto';
 
 /**
  * Rutas entre backends (no para la app): con la clave INTERNAL_API_KEY en la
- * cabecera x-internal-key, no con JWT.
+ * cabecera x-internal-key, no con JWT. La clave se revisa antes que el cuerpo.
  */
 @ApiExcludeController()
 @Public()
+@UseGuards(InternalKeyGuard)
 @Controller('internal')
 export class InternalController {
   constructor(private readonly bridge: ShotraBridgeService) {}
 
   /** Shotra avisa un contrato firmado: se crea la OT del ofertante (una por contrato). */
   @Post('shotra/contracts')
-  receiveContract(@Headers('x-internal-key') key: string | undefined, @Body() dto: ShotraContractDto) {
-    if (!validInternalKey(key)) throw new UnauthorizedException();
+  receiveContract(@Body() dto: ShotraContractDto) {
     return this.bridge.receiveContract(dto);
   }
 }
