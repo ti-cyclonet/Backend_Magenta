@@ -167,3 +167,23 @@ describe('WorkOrdersService sin conexión', () => {
     await expect(service.removeCost(TECH, 'wo-1', 'ya-borrado')).resolves.toEqual({ deleted: false });
   });
 });
+
+describe('WorkOrdersService con Shotra', () => {
+  it('el valor de una OT de Shotra es el acordado allá y se avisa la entrega', async () => {
+    const { service, calls } = setup({ source: 'SHOTRA', shotraAgreedPrice: 150000 });
+    const done: string[] = [];
+    service.shotraCompleted$.subscribe((id) => done.push(id));
+    await service.complete(TECH, 'wo-1', { chargedAmount: 90000 } as any);
+    expect(calls.updateMany[0].data.chargedAmount).toBe(150000);
+    expect(calls.chargeCreate[0].data).toMatchObject({ grossAmount: 150000, commissionAmount: 3000, source: 'SHOTRA' });
+    expect(done).toEqual(['wo-1']);
+  });
+
+  it('una OT propia no avisa a Shotra', async () => {
+    const { service } = setup();
+    const done: string[] = [];
+    service.shotraCompleted$.subscribe((id) => done.push(id));
+    await service.complete(TECH, 'wo-1', { chargedAmount: 90000 } as any);
+    expect(done).toEqual([]);
+  });
+});

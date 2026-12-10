@@ -7,6 +7,7 @@ import { CommissionSchemeSource } from '../commissions/commission-scheme.source'
 import { periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
 import { assertSameOwner } from '../common/offline';
+import { Subject } from 'rxjs';
 import {
   ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, ListWorkOrdersQuery, UpdateCostDto,
   UpdateWorkOrderDto,
@@ -23,6 +24,9 @@ const asObject = (v: Prisma.JsonValue): Record<string, unknown> =>
 
 @Injectable()
 export class WorkOrdersService {
+  /** Id de cada OT de Shotra que se cierra (el puente avisa a Shotra la entrega). */
+  readonly shotraCompleted$ = new Subject<string>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly clients: ClientsService,
@@ -120,6 +124,7 @@ export class WorkOrdersService {
     dto: CreateWorkOrderDto,
     client: { id: string; address: string | null; latitude: number | null; longitude: number | null },
     hasCoords: boolean,
+    extra: Partial<Prisma.WorkOrderUncheckedCreateInput> = {},
   ) {
     return this.prisma.$transaction(async (tx) => {
       // UPDATE ... RETURNING: dos OT creadas a la vez reciben consecutivos distintos.
@@ -143,9 +148,41 @@ export class WorkOrdersService {
           address: dto.address ?? client.address,
           latitude: hasCoords ? dto.latitude : client.latitude,
           longitude: hasCoords ? dto.longitude : client.longitude,
+          ...extra,
         },
       });
     });
+  }
+
+  /**
+   * OT de un contrato firmado en Shotra (la llama el puente). Una por
+   * contrato: si llega dos veces, se devuelve la que ya existe.
+   */
+  async createFromShotra(
+    technicianId: string,
+    client: { id: string; address: string | null; latitude: number | null; longitude: number | null },
+    dto: CreateWorkOrderDto,
+    shotra: { contractId: string; code: string; agreedPrice: number; currency?: string },
+  ) {
+    const found = await this.prisma.workOrder.findUnique({ where: { shotraContractId: shotra.contractId } });
+    if (found) return { workOrder: found, created: false };
+    const hasCoords = dto.latitude != null && dto.longitude != null;
+    try {
+      const workOrder = await this.createWithCode(technicianId, dto, client, hasCoords, {
+        source: 'SHOTRA',
+        shotraContractId: shotra.contractId,
+        shotraContractCode: shotra.code,
+        shotraAgreedPrice: shotra.agreedPrice,
+        currency: shotra.currency || 'COP',
+      });
+      return { workOrder, created: true };
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const again = await this.prisma.workOrder.findUnique({ where: { shotraContractId: shotra.contractId } });
+        if (again) return { workOrder: again, created: false };
+      }
+      throw err;
+    }
   }
 
   async update(technicianId: string, id: string, dto: UpdateWorkOrderDto) {
@@ -220,8 +257,10 @@ export class WorkOrdersService {
       throw new BadRequestException(`Faltan ítems obligatorios del checklist: ${missing.join(', ')}`);
     }
 
+    // En una OT de Shotra el valor es el acordado allá, no el que escriba el técnico.
+    const chargedAmount = wo.source === 'SHOTRA' && wo.shotraAgreedPrice != null ? wo.shotraAgreedPrice : dto.chargedAmount;
     const period = periodKey(now);
-    const commission = await this.schemes.commissionFor(dto.chargedAmount, period);
+    const commission = await this.schemes.commissionFor(chargedAmount, period);
 
     const closed = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.workOrder.updateMany({
@@ -230,7 +269,7 @@ export class WorkOrdersService {
           status: 'COMPLETED',
           completedAt,
           startedAt: wo.startedAt ?? completedAt,
-          chargedAmount: dto.chargedAmount,
+          chargedAmount,
           checklist: checklist as Prisma.InputJsonValue,
           findings: dto.findings ?? wo.findings,
           recommendations: dto.recommendations ?? wo.recommendations,
@@ -245,7 +284,7 @@ export class WorkOrdersService {
             workOrderId: id,
             technicianId,
             source: wo.source,
-            grossAmount: dto.chargedAmount,
+            grossAmount: chargedAmount,
             ratePercent: commission.ratePercent,
             commissionAmount: commission.commissionAmount,
             currency: wo.currency,
@@ -274,6 +313,8 @@ export class WorkOrdersService {
       if (current.status !== 'COMPLETED') {
         throw new ConflictException('La OT cambió de estado mientras tanto; vuelva a cargarla');
       }
+    } else if (wo.source === 'SHOTRA') {
+      this.shotraCompleted$.next(id);
     }
     return this.get(technicianId, id);
   }
