@@ -37,12 +37,14 @@ export class ShotraBridgeService implements OnModuleInit {
     if (!technician) return { created: false, reason: 'NOT_MAGENTA_USER' as const };
 
     const client = await this.clientFor(technician.id, dto);
+    const equipment = dto.request.equipment ? await this.equipmentFor(technician.id, client.id, dto) : null;
     const { workOrder, created } = await this.workOrders.createFromShotra(
       technician.id,
       client,
       {
         clientId: client.id,
-        kind: 'CORRECTIVE',
+        equipmentId: equipment?.id,
+        kind: /manten/i.test(dto.request.category ?? '') ? 'PREVENTIVE' : 'CORRECTIVE',
         title: dto.request.title.slice(0, 160),
         description: [dto.request.category && `Servicio de Shotra: ${dto.request.category}.`, dto.request.description]
           .filter(Boolean).join('\n\n').slice(0, 4000) || undefined,
@@ -55,6 +57,54 @@ export class ShotraBridgeService implements OnModuleInit {
     );
     if (created) this.logger.log(`OT ${workOrder.code} creada del contrato ${dto.code} de Shotra`);
     return { created, workOrderId: workOrder.id, workOrderCode: workOrder.code };
+  }
+
+  /**
+   * Equipo del cliente con la plantilla de su tipo (campos y checklist). Si el
+   * cliente ya tiene uno igual (tipo, marca, modelo y ubicación), se reutiliza:
+   * así su hoja de vida junta los trabajos de Shotra y los propios. Un tipo
+   * que no existe en Magenta queda como "Otro".
+   */
+  private async equipmentFor(technicianId: string, clientId: string, dto: ShotraContractDto) {
+    const e = dto.request.equipment!;
+    const types = await this.prisma.equipmentType.findMany({
+      where: { key: { in: [e.typeKey, 'otro'] }, OR: [{ technicianId: null }, { technicianId }] },
+    });
+    // El propio del técnico gana sobre el global con la misma clave.
+    const pick = (key: string) => types.find((t) => t.key === key && t.technicianId) ?? types.find((t) => t.key === key);
+    const type = pick(e.typeKey) ?? pick('otro');
+    if (!type) return null;
+
+    const clean = (v?: string) => v?.trim() || null;
+    const same = (a: string | null, b: string | null) => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
+    const brand = clean(e.brand), model = clean(e.model), location = clean(e.location);
+    const candidates = await this.prisma.equipment.findMany({ where: { technicianId, clientId, typeId: type.id, archivedAt: null } });
+    const existing = candidates.find((x) => same(x.brand, brand) && same(x.model, model) && same(x.location, location));
+    if (existing) return existing;
+
+    const base = type.key === 'otro' && clean(e.typeName) ? clean(e.typeName)! : type.name;
+    return this.prisma.equipment.create({
+      data: {
+        technicianId,
+        clientId,
+        typeId: type.id,
+        name: (location ? `${base} (${location})` : base).slice(0, 120),
+        brand,
+        model,
+        location,
+      },
+    });
+  }
+
+  /** Catálogo de tipos de equipo de Magenta (los globales) para elegir en Shotra. */
+  async equipmentTypes() {
+    const types = await this.prisma.equipmentType.findMany({
+      where: { technicianId: null },
+      select: { key: true, name: true, icon: true },
+      orderBy: { name: 'asc' },
+    });
+    // "Otro" al final.
+    return [...types.filter((t) => t.key !== 'otro'), ...types.filter((t) => t.key === 'otro')];
   }
 
   /** El solicitante de Shotra como cliente del técnico (uno por solicitante; no pisa lo que el técnico editó). */

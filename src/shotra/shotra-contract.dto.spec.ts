@@ -30,6 +30,11 @@ describe('ShotraContractDto', () => {
     await expect(validate({ ...fromShotra, request, requester })).resolves.toBeDefined();
   });
 
+  it('acepta el equipo elegido en Shotra', async () => {
+    const request = { ...fromShotra.request, equipment: { typeKey: 'aire-acondicionado', typeName: 'Aire acondicionado', brand: 'LG', model: 'Dual Inverter', location: 'Comedor' } };
+    await expect(validate({ ...fromShotra, request })).resolves.toBeDefined();
+  });
+
   it('rechaza un id que no es UUID o un precio negativo', async () => {
     await expect(validate({ ...fromShotra, contractId: 'abc' })).rejects.toBeDefined();
     await expect(validate({ ...fromShotra, agreedPrice: -1 })).rejects.toBeDefined();
