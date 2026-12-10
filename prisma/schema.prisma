@@ -164,6 +164,12 @@ model WorkOrder {
   // intermediación; Magenta es dueño de la ejecución de la OT.
   shotraContractId   String? @unique
   shotraContractCode String? // SHO-00001
+  // Precio acordado en Shotra: es el valor cobrado de la OT (base de la comisión).
+  shotraAgreedPrice  Float?
+  // Shotra recibió la entrega (contrato → PENDING_CONFIRMATION). Si falla, se
+  // guarda el error y se reintenta.
+  shotraDeliveredAt  DateTime?
+  shotraSyncError    String?
 
   title          String
   description    String?

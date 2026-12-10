@@ -71,6 +71,8 @@ En `/opt/cyclonet/deploy/docker-compose.prod.yml`, agregue el servicio junto a `
       # Authoriza: esquemas de comisión y facturación (red interna de Docker)
       AUTHORIZA_API_URL: http://cyclonet-authoriza-api:3000
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      SHOTRA_API_URL: http://cyclonet-shotra-api:4100
+      MAGENTA_APP_URL: https://magenta.cyclonet.com.co
       # Fotos de evidencia y firmas (misma cuenta de Cloudinary que Shotra)
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY}

@@ -1,0 +1,64 @@
+import { Type } from 'class-transformer';
+import { IsDateString, IsEmail, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+
+class ShotraPartyDto {
+  /** Id del usuario en Authoriza (sub del JWT en las dos apps). */
+  @IsUUID()
+  authorizaUserId: string;
+
+  @IsOptional() @IsString() @MaxLength(160)
+  name?: string;
+
+  @IsOptional() @IsString() @MaxLength(30)
+  phone?: string;
+
+  @IsOptional() @IsEmail()
+  email?: string;
+}
+
+class ShotraRequestDto {
+  @IsString() @MaxLength(160)
+  title: string;
+
+  @IsOptional() @IsString() @MaxLength(4000)
+  description?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  category?: string;
+
+  @IsOptional() @IsDateString()
+  scheduledAt?: string;
+
+  @IsOptional() @IsString() @MaxLength(300)
+  address?: string;
+
+  @IsOptional() @IsLatitude()
+  latitude?: number;
+
+  @IsOptional() @IsLongitude()
+  longitude?: number;
+}
+
+/** Contrato firmado en Shotra que se vuelve una OT en Magenta. */
+export class ShotraContractDto {
+  @IsUUID()
+  contractId: string;
+
+  @IsString() @MaxLength(40)
+  code: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000_000)
+  agreedPrice: number;
+
+  @IsOptional() @IsString() @MaxLength(3)
+  currency?: string;
+
+  @ValidateNested() @Type(() => ShotraPartyDto)
+  provider: ShotraPartyDto;
+
+  @ValidateNested() @Type(() => ShotraPartyDto)
+  requester: ShotraPartyDto;
+
+  @ValidateNested() @Type(() => ShotraRequestDto)
+  request: ShotraRequestDto;
+}
