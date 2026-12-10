@@ -69,6 +69,20 @@ describe('CommissionBillingService.runCutoff', () => {
     expect(prisma.technician.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { authorizaCommissionContractId: 'ctr-uso' } });
   });
 
+  it('justo en el mínimo también factura', async () => {
+    const charges = [charge('a', 7000), charge('b', 5000)];
+    const { service, authoriza } = setup(charges);
+    expect(await service.runCutoff(NOW)).toEqual({ invoiced: 1, deferred: 0 });
+    expect(authoriza.createInvoice).toHaveBeenCalledWith(expect.objectContaining({ value: 12000 }));
+  });
+
+  it('factura todo lo acumulado aunque supere el mínimo por mucho (sin tope)', async () => {
+    const charges = Array.from({ length: 30 }, (_, i) => charge(`c${i}`, 10000));
+    const { service, authoriza } = setup(charges);
+    expect(await service.runCutoff(NOW)).toEqual({ invoiced: 1, deferred: 0 });
+    expect(authoriza.createInvoice).toHaveBeenCalledWith(expect.objectContaining({ value: 300000 }));
+  });
+
   it('una sola factura por técnico y mes: lo que se acumule después espera al mes siguiente', async () => {
     const done = { ...charge('a', 15000), status: 'INVOICED', invoicedPeriodKey: '2026-12' };
     const charges = [done, charge('b', 13000)];

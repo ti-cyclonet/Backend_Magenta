@@ -10,8 +10,9 @@ import { bogotaPeriod, cutoffDate, inBillingWindow, invoiceDates, periodStartDat
  *
  * Cada OT cerrada con valor cobrado deja un cargo ACCRUED. No se factura por
  * OT: desde el día de corte (5 días antes del día de pago, hora de Colombia)
- * y hasta fin de mes, a cada técnico cuyo acumulado supere el mínimo del
- * esquema se le emite UNA factura en Authoriza, ligada a su contrato de uso
+ * y hasta fin de mes, a cada técnico cuyo acumulado llegue al mínimo del
+ * esquema (o lo supere, por cualquier monto) se le emite UNA factura en
+ * Authoriza con todo lo acumulado, ligada a su contrato de uso
  * (MAGENTA COMISIONES). Se paga en FactoNet; el impago sigue el ciclo de
  * Authoriza (suspende y cancela el contrato, y con él el rol tecnicoMagenta).
  * Quien no llega al mínimo sigue acumulando.
