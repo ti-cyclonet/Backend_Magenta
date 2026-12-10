@@ -13,5 +13,6 @@ import { StorageModule } from '../storage/storage.module';
   imports: [ClientsModule, EquipmentModule, CommissionsModule, StorageModule],
   controllers: [WorkOrdersController, PublicReportsController],
   providers: [WorkOrdersService, EvidenceService, ClientReportService],
+  exports: [WorkOrdersService, ClientReportService],
 })
 export class WorkOrdersModule {}
