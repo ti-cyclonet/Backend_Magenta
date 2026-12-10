@@ -16,6 +16,26 @@ class ShotraPartyDto {
   email?: string;
 }
 
+/** Equipo que el solicitante eligió en Shotra (del catálogo de Magenta). */
+class ShotraEquipmentDto {
+  /** Clave del tipo de equipo de Magenta: 'aire-acondicionado', 'ascensor'... */
+  @IsString() @MaxLength(60)
+  typeKey: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  typeName?: string;
+
+  @IsOptional() @IsString() @MaxLength(80)
+  brand?: string;
+
+  @IsOptional() @IsString() @MaxLength(80)
+  model?: string;
+
+  /** Dónde está dentro del sitio: "Sala", "Torre A"... */
+  @IsOptional() @IsString() @MaxLength(120)
+  location?: string;
+}
+
 class ShotraRequestDto {
   @IsString() @MaxLength(160)
   title: string;
@@ -37,6 +57,9 @@ class ShotraRequestDto {
 
   @IsOptional() @IsLongitude()
   longitude?: number;
+
+  @IsOptional() @ValidateNested() @Type(() => ShotraEquipmentDto)
+  equipment?: ShotraEquipmentDto;
 }
 
 /** Contrato firmado en Shotra que se vuelve una OT en Magenta. */

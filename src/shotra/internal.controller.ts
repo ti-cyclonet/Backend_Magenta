@@ -1,4 +1,4 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '../auth/decorators/public.decorator';
 import { InternalKeyGuard } from '../common/internal-key.guard';
@@ -15,6 +15,12 @@ import { ShotraContractDto } from './shotra-contract.dto';
 @Controller('internal')
 export class InternalController {
   constructor(private readonly bridge: ShotraBridgeService) {}
+
+  /** Tipos de equipo de Magenta: Shotra los ofrece al publicar un mantenimiento. */
+  @Get('equipment-types')
+  equipmentTypes() {
+    return this.bridge.equipmentTypes();
+  }
 
   /** Shotra avisa un contrato firmado: se crea la OT del ofertante (una por contrato). */
   @Post('shotra/contracts')

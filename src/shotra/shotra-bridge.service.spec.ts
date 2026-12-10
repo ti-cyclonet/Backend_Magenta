@@ -17,7 +17,7 @@ const contract = (over: Partial<ShotraContractDto> = {}): ShotraContractDto => (
   ...over,
 });
 
-function setup(opts: { technician?: any; client?: any; wo?: any; shotraFails?: boolean } = {}) {
+function setup(opts: { technician?: any; client?: any; wo?: any; shotraFails?: boolean; types?: any[]; equipment?: any[] } = {}) {
   const updates: any[] = [];
   const prisma: any = {
     technician: { findUnique: jest.fn(async () => (opts.technician === undefined ? { id: 'tech-1', authorizaUserId: PROVIDER } : opts.technician)) },
@@ -26,6 +26,20 @@ function setup(opts: { technician?: any; client?: any; wo?: any; shotraFails?: b
       findUniqueOrThrow: jest.fn(async () => opts.client),
       create: jest.fn(async (args) => ({ id: 'client-1', address: null, latitude: null, longitude: null, ...args.data })),
       update: jest.fn(async () => ({})),
+    },
+    equipmentType: {
+      findMany: jest.fn(async (args?: any) => {
+        const all = opts.types ?? [
+          { id: 't-aire', key: 'aire-acondicionado', name: 'Aire acondicionado', icon: 'snow', technicianId: null },
+          { id: 't-otro', key: 'otro', name: 'Otro', icon: 'tools', technicianId: null },
+        ];
+        const keys: string[] | undefined = args?.where?.key?.in;
+        return keys ? all.filter((t) => keys.includes(t.key)) : all;
+      }),
+    },
+    equipment: {
+      findMany: jest.fn(async () => opts.equipment ?? []),
+      create: jest.fn(async (args) => ({ id: 'eq-new', ...args.data })),
     },
     workOrder: {
       findUnique: jest.fn(async () => opts.wo ?? null),
@@ -111,5 +125,46 @@ describe('ShotraBridgeService.notifyDelivered', () => {
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(shotra.delivered).toHaveBeenCalled();
+  });
+});
+
+describe('ShotraBridgeService con el equipo elegido en Shotra', () => {
+  const withEquipment = (equipment: any) => contract({ request: { ...contract().request, category: 'Mantenimiento general', equipment } });
+
+  it('crea el equipo del cliente con su tipo (y su plantilla) y lo liga a la OT preventiva', async () => {
+    const { service, prisma, workOrders } = setup();
+    await service.receiveContract(withEquipment({ typeKey: 'aire-acondicionado', brand: ' LG ', model: 'Dual Inverter', location: 'Comedor' }));
+    expect(prisma.equipment.create.mock.calls[0][0].data).toMatchObject({
+      technicianId: 'tech-1', clientId: 'client-1', typeId: 't-aire', name: 'Aire acondicionado (Comedor)', brand: 'LG', model: 'Dual Inverter', location: 'Comedor',
+    });
+    expect(workOrders.createFromShotra.mock.calls[0][2]).toMatchObject({ equipmentId: 'eq-new', kind: 'PREVENTIVE' });
+  });
+
+  it('reutiliza el mismo equipo del cliente (sin importar mayúsculas)', async () => {
+    const mine = { id: 'eq-1', typeId: 't-aire', brand: 'LG', model: 'dual inverter', location: 'comedor' };
+    const { service, prisma, workOrders } = setup({ equipment: [mine] });
+    await service.receiveContract(withEquipment({ typeKey: 'aire-acondicionado', brand: 'lg', model: 'Dual Inverter', location: 'Comedor' }));
+    expect(prisma.equipment.create).not.toHaveBeenCalled();
+    expect(workOrders.createFromShotra.mock.calls[0][2].equipmentId).toBe('eq-1');
+  });
+
+  it('un tipo que Magenta no tiene queda como "Otro" con el nombre que llegó', async () => {
+    const { service, prisma } = setup();
+    await service.receiveContract(withEquipment({ typeKey: 'planta-electrica', typeName: 'Planta eléctrica' }));
+    expect(prisma.equipment.create.mock.calls[0][0].data).toMatchObject({ typeId: 't-otro', name: 'Planta eléctrica' });
+  });
+
+  it('sin equipo, la OT no lleva equipo', async () => {
+    const { service, prisma, workOrders } = setup();
+    await service.receiveContract(contract());
+    expect(prisma.equipment.create).not.toHaveBeenCalled();
+    expect(workOrders.createFromShotra.mock.calls[0][2].equipmentId).toBeUndefined();
+  });
+
+  it('el catálogo para Shotra deja "Otro" al final', async () => {
+    const { service } = setup({ types: [
+      { key: 'otro', name: 'Otro', icon: 'tools' }, { key: 'ascensor', name: 'Ascensor', icon: 'building-up' },
+    ] });
+    expect((await service.equipmentTypes()).map((t: any) => t.key)).toEqual(['ascensor', 'otro']);
   });
 });
