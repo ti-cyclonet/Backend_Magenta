@@ -259,6 +259,8 @@ model WorkOrderEvidence {
   caption      String?
   takenAt      DateTime?  // hora en el teléfono, aunque se suba después
   publishToShotraPortfolio Boolean @default(false)
+  // El técnico la llevó a su portafolio de Shotra (misma imagen de Cloudinary).
+  shotraPortfolioAt DateTime?
 
   createdAt    DateTime @default(now())
 
