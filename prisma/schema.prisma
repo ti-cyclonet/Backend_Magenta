@@ -42,6 +42,7 @@ model Technician {
   workOrders      WorkOrder[]
   commissionCharges CommissionCharge[]
   costPresets     CostPreset[]
+  maintenancePlans MaintenancePlan[]
 
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -129,6 +130,7 @@ model Equipment {
   status         EquipmentStatus @default(OPERATIVE)
 
   workOrders     WorkOrder[]
+  maintenancePlan MaintenancePlan?
 
   archivedAt     DateTime?
   createdAt      DateTime @default(now())
@@ -211,6 +213,11 @@ model WorkOrder {
   clientRatingComment  String?
   clientRatedAt        DateTime?
 
+  // Generada por un mantenimiento recurrente: una OT por plan y fecha.
+  maintenancePlanId String?
+  maintenancePlan   MaintenancePlan? @relation(fields: [maintenancePlanId], references: [id], onDelete: SetNull)
+  planDueAt         DateTime?
+
   evidence       WorkOrderEvidence[]
   costs          WorkOrderCost[]
   commissionCharge CommissionCharge?
@@ -221,6 +228,7 @@ model WorkOrder {
   @@index([technicianId, status])
   @@index([technicianId, scheduledAt])
   @@index([equipmentId])
+  @@unique([maintenancePlanId, planDueAt])
   @@map("work_orders")
 }
 
@@ -311,6 +319,40 @@ model CostPreset {
 
   @@index([technicianId])
   @@map("cost_presets")
+}
+
+/// Mantenimiento recurrente de un equipo ("cada 3 meses"): crea sola la OT
+/// preventiva unos días antes de cada fecha, para que aparezca en la agenda.
+model MaintenancePlan {
+  id              String   @id @default(uuid())
+  technicianId    String
+  technician      Technician @relation(fields: [technicianId], references: [id])
+  equipmentId     String   @unique // un plan por equipo
+  equipment       Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  every           Int      // cada cuántas unidades
+  unit            PlanUnit
+  // Fecha y hora de la próxima visita (la próxima OT que se va a crear).
+  nextDueAt       DateTime
+  durationMinutes Int?
+  // Cuántos días antes se crea la OT (para verla en la agenda y avisar al cliente).
+  leadDays        Int      @default(7)
+  title           String?
+  active          Boolean  @default(true)
+
+  workOrders      WorkOrder[]
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([technicianId])
+  @@index([active, nextDueAt])
+  @@map("maintenance_plans")
+}
+
+enum PlanUnit {
+  WEEKS
+  MONTHS
 }
 
 enum CostKind {
