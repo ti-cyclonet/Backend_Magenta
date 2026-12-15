@@ -45,6 +45,7 @@ export class EquipmentService {
       include: {
         client: true,
         type: true,
+        maintenancePlan: true,
         workOrders: {
           orderBy: [{ completedAt: 'desc' }, { createdAt: 'desc' }],
           take: 30,

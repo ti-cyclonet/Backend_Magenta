@@ -8,6 +8,7 @@ import { periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
 import { assertSameOwner } from '../common/offline';
 import { Subject } from 'rxjs';
+import { withTimeOf } from '../maintenance-plans/plan-schedule';
 import {
   ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, ListWorkOrdersQuery, UpdateCostDto,
   UpdateWorkOrderDto,
@@ -152,6 +153,41 @@ export class WorkOrdersService {
         },
       });
     });
+  }
+
+  /**
+   * OT de un mantenimiento recurrente (la llama el plan): preventiva, con el
+   * equipo, a la fecha del plan. Una por plan y fecha: si ya existe, false.
+   */
+  async createFromPlan(
+    technicianId: string,
+    equipment: { id: string; client: { id: string; address: string | null; latitude: number | null; longitude: number | null } },
+    plan: { planId: string; dueAt: Date; title: string; durationMinutes: number | null },
+  ): Promise<boolean> {
+    const found = await this.prisma.workOrder.findUnique({
+      where: { maintenancePlanId_planDueAt: { maintenancePlanId: plan.planId, planDueAt: plan.dueAt } },
+    });
+    if (found) return false;
+    try {
+      await this.createWithCode(
+        technicianId,
+        {
+          clientId: equipment.client.id,
+          equipmentId: equipment.id,
+          kind: 'PREVENTIVE',
+          title: plan.title.slice(0, 160),
+          scheduledAt: plan.dueAt.toISOString(),
+          durationMinutes: plan.durationMinutes ?? undefined,
+        },
+        equipment.client,
+        false,
+        { maintenancePlanId: plan.planId, planDueAt: plan.dueAt },
+      );
+      return true;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
+      throw err;
+    }
   }
 
   /**
@@ -303,6 +339,16 @@ export class WorkOrdersService {
             ...(dto.nextMaintenanceAt ? { nextMaintenanceAt: new Date(dto.nextMaintenanceAt) } : {}),
           },
         });
+        // Si el equipo tiene mantenimiento recurrente, el plan sigue la fecha que eligió el técnico (con su hora).
+        if (dto.nextMaintenanceAt) {
+          const plan = await tx.maintenancePlan.findUnique({ where: { equipmentId: wo.equipment.id } });
+          if (plan?.active) {
+            await tx.maintenancePlan.update({
+              where: { id: plan.id },
+              data: { nextDueAt: withTimeOf(new Date(dto.nextMaintenanceAt), plan.nextDueAt) },
+            });
+          }
+        }
       }
       return true;
     });
