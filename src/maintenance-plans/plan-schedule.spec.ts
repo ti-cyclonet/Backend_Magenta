@@ -1,4 +1,4 @@
-import { addInterval, dayOfMonth, isDue, withTimeOf } from './plan-schedule';
+import { addInterval, dayOfMonth, isDue, upcomingDates, withTimeOf } from './plan-schedule';
 
 // 9:00 a. m. de Colombia = 14:00 UTC
 const at = (d: string) => new Date(`${d}T14:00:00Z`);
@@ -30,5 +30,20 @@ describe('plan-schedule', () => {
 
   it('mueve la fecha conservando la hora del plan', () => {
     expect(withTimeOf(new Date('2027-06-15T17:00:00Z'), at('2026-12-10')).toISOString()).toBe('2027-06-15T14:00:00.000Z');
+  });
+});
+
+describe('upcomingDates', () => {
+  const plan = { nextDueAt: new Date('2027-01-31T14:00:00Z'), every: 1, unit: 'MONTHS' as const };
+
+  it('fechas del rango desde la próxima visita, con el ancla de fin de mes', () => {
+    const r = upcomingDates(plan, new Date('2027-01-01T05:00:00Z'), new Date('2027-05-01T05:00:00Z'));
+    expect(r.map((d) => d.toISOString().slice(0, 10))).toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+  });
+
+  it('un rango antes de la próxima visita no tiene fechas, y uno posterior salta las anteriores', () => {
+    expect(upcomingDates(plan, new Date('2026-12-01T05:00:00Z'), new Date('2027-01-01T05:00:00Z'))).toEqual([]);
+    const r = upcomingDates({ ...plan, every: 2, unit: 'WEEKS' }, new Date('2027-03-01T05:00:00Z'), new Date('2027-03-20T05:00:00Z'));
+    expect(r.map((d) => d.toISOString().slice(0, 10))).toEqual(['2027-03-14']) // 31 ene + 2, 4 y 6 semanas: 14 feb, 28 feb, 14 mar;
   });
 });
