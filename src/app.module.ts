@@ -15,6 +15,7 @@ import { BillingModule } from './billing/billing.module';
 import { CostPresetsModule } from './cost-presets/cost-presets.module';
 import { ShotraModule } from './shotra/shotra.module';
 import { MaintenancePlansModule } from './maintenance-plans/maintenance-plans.module';
+import { IndicatorsModule } from './indicators/indicators.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { MaintenancePlansModule } from './maintenance-plans/maintenance-plans.mo
     CostPresetsModule,
     ShotraModule,
     MaintenancePlansModule,
+    IndicatorsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
