@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { EquipmentService } from '../equipment/equipment.service';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import { MaintenancePlanDto } from './dto/plan.dto';
-import { PlanUnit, addInterval, dayOfMonth, isDue } from './plan-schedule';
+import { PlanUnit, addInterval, dayOfMonth, isDue, upcomingDates } from './plan-schedule';
 
 /** Por si un plan semanal tiene muchos días de anticipación: tope de OT por corrida. */
 const MAX_PER_RUN = 4;
@@ -30,6 +30,32 @@ export class MaintenancePlansService {
   async get(technicianId: string, equipmentId: string) {
     await this.equipment.own(technicianId, equipmentId);
     return this.prisma.maintenancePlan.findUnique({ where: { equipmentId } });
+  }
+
+  /**
+   * Visitas futuras de los planes activos en [from, to) que todavía no tienen
+   * OT (para la agenda). Rango máximo de 13 meses.
+   */
+  async visits(technicianId: string, from: Date, to: Date) {
+    if (!(to > from)) throw new BadRequestException('El rango de fechas no es válido');
+    if (to.getTime() - from.getTime() > 400 * 24 * 60 * 60 * 1000) throw new BadRequestException('El rango máximo es de 13 meses');
+    const plans = await this.prisma.maintenancePlan.findMany({
+      where: { technicianId, active: true, nextDueAt: { lt: to }, equipment: { archivedAt: null, client: { archivedAt: null } } },
+      include: { equipment: { select: { id: true, name: true, client: { select: { id: true, name: true } } } } },
+    });
+    return plans
+      .flatMap((p) =>
+        upcomingDates({ nextDueAt: p.nextDueAt, every: p.every, unit: p.unit as PlanUnit }, from, to).map((dueAt) => ({
+          planId: p.id,
+          dueAt,
+          durationMinutes: p.durationMinutes,
+          title: p.title || `Mantenimiento preventivo: ${p.equipment.name}`,
+          equipment: { id: p.equipment.id, name: p.equipment.name },
+          client: p.equipment.client,
+        })),
+      )
+      .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime())
+      .slice(0, 500);
   }
 
   /** Crea o cambia el plan del equipo y, si ya toca, crea la OT. */

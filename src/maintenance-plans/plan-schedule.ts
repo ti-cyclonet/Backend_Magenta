@@ -25,6 +25,21 @@ export function addInterval(from: Date, every: number, unit: PlanUnit, anchorDay
 /** Día del mes (hora de Colombia) de una fecha: el ancla de los planes mensuales. */
 export const dayOfMonth = (d: Date) => new Date(d.getTime() - OFFSET_MS).getUTCDate();
 
+/**
+ * Fechas futuras de un plan dentro de [from, to): desde su próxima visita
+ * (las anteriores ya tienen OT), con el ancla de día de los planes mensuales.
+ */
+export function upcomingDates(plan: { nextDueAt: Date; every: number; unit: PlanUnit }, from: Date, to: Date, max = 60): Date[] {
+  const anchor = plan.unit === 'MONTHS' ? dayOfMonth(plan.nextDueAt) : undefined;
+  const out: Date[] = [];
+  let d = plan.nextDueAt;
+  for (let i = 0; i < 1000 && d < to && out.length < max; i++) {
+    if (d >= from) out.push(d);
+    d = addInterval(d, plan.every, plan.unit, anchor);
+  }
+  return out;
+}
+
 /** Ya toca crear la OT de esa fecha (faltan `leadDays` días o menos). */
 export const isDue = (dueAt: Date, leadDays: number, now: Date) => dueAt.getTime() - leadDays * DAY_MS <= now.getTime();
 
