@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsEmail, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsDateString, IsEmail, IsLatitude, IsLongitude, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested, IsBoolean } from 'class-validator';
 
 class ShotraPartyDto {
   /** Id del usuario en Authoriza (sub del JWT en las dos apps). */
@@ -84,4 +84,16 @@ export class ShotraContractDto {
 
   @ValidateNested() @Type(() => ShotraRequestDto)
   request: ShotraRequestDto;
+}
+
+/** Shotra avisa que el contrato se canceló (lo canceló el cliente o el técnico). */
+export class ShotraCancelledDto {
+  @IsUUID()
+  providerAuthorizaUserId: string;
+
+  @IsOptional() @IsString() @MaxLength(500)
+  reason?: string;
+
+  @IsOptional() @IsBoolean()
+  byRequester?: boolean;
 }
