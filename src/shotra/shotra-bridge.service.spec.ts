@@ -45,6 +45,7 @@ function setup(opts: { technician?: any; client?: any; wo?: any; shotraFails?: b
       findUnique: jest.fn(async () => opts.wo ?? null),
       update: jest.fn(async (args) => { updates.push(args.data); return {}; }),
       findMany: jest.fn(async () => []),
+      updateMany: jest.fn(async (args) => { updates.push(args.data); return { count: 1 }; }),
     },
   };
   const workOrders: any = {
@@ -166,5 +167,36 @@ describe('ShotraBridgeService con el equipo elegido en Shotra', () => {
       { key: 'otro', name: 'Otro', icon: 'tools' }, { key: 'ascensor', name: 'Ascensor', icon: 'building-up' },
     ] });
     expect((await service.equipmentTypes()).map((t: any) => t.key)).toEqual(['ascensor', 'otro']);
+  });
+});
+
+describe('ShotraBridgeService.contractCancelled', () => {
+  const open = { id: 'wo-1', code: 'MGT-001-00007', status: 'SCHEDULED', technician: { authorizaUserId: PROVIDER } };
+
+  it('cancela la OT abierta con el motivo del cliente', async () => {
+    const { service, updates } = setup({ wo: open });
+    await expect(service.contractCancelled(CONTRACT, { providerAuthorizaUserId: PROVIDER, reason: 'Ya lo arreglé', byRequester: true }))
+      .resolves.toEqual({ found: true, status: 'CANCELLED', changed: true });
+    expect(updates[0]).toMatchObject({ status: 'CANCELLED', cancelReason: 'Cancelado en Shotra por el cliente: Ya lo arreglé' });
+  });
+
+  it('si canceló el técnico, el motivo lo dice', async () => {
+    const { service, updates } = setup({ wo: { ...open, status: 'IN_PROGRESS' } });
+    await service.contractCancelled(CONTRACT, { providerAuthorizaUserId: PROVIDER, byRequester: false });
+    expect(updates[0].cancelReason).toBe('Cancelado en Shotra por usted');
+  });
+
+  it('no toca una OT terminada o ya cancelada, ni falla sin OT', async () => {
+    for (const status of ['COMPLETED', 'CANCELLED']) {
+      const { service, updates } = setup({ wo: { ...open, status } });
+      await expect(service.contractCancelled(CONTRACT, { providerAuthorizaUserId: PROVIDER })).resolves.toMatchObject({ changed: false });
+      expect(updates).toHaveLength(0);
+    }
+    await expect(setup().service.contractCancelled(CONTRACT, { providerAuthorizaUserId: PROVIDER })).resolves.toEqual({ found: false });
+  });
+
+  it('rechaza el aviso si el técnico no es el ofertante', async () => {
+    const { service } = setup({ wo: open });
+    await expect(service.contractCancelled(CONTRACT, { providerAuthorizaUserId: REQUESTER })).rejects.toThrow('no es el ofertante');
   });
 });

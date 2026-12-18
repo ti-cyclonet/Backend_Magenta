@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { Public } from '../auth/decorators/public.decorator';
 import { InternalKeyGuard } from '../common/internal-key.guard';
 import { ShotraBridgeService } from './shotra-bridge.service';
-import { ShotraContractDto } from './shotra-contract.dto';
+import { ShotraCancelledDto, ShotraContractDto } from './shotra-contract.dto';
 
 /**
  * Rutas entre backends (no para la app): con la clave INTERNAL_API_KEY en la
@@ -26,5 +26,11 @@ export class InternalController {
   @Post('shotra/contracts')
   receiveContract(@Body() dto: ShotraContractDto) {
     return this.bridge.receiveContract(dto);
+  }
+
+  /** Shotra avisa que el contrato se canceló: se cancela la OT si sigue abierta. */
+  @Post('shotra/contracts/:id/cancelled')
+  contractCancelled(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ShotraCancelledDto) {
+    return this.bridge.contractCancelled(id, dto);
   }
 }

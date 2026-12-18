@@ -1,11 +1,11 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import { ClientReportService } from '../work-orders/client-report.service';
 import { ShotraClient } from './shotra.client';
-import { ShotraContractDto } from './shotra-contract.dto';
+import { ShotraCancelledDto, ShotraContractDto } from './shotra-contract.dto';
 
 const APP_URL = () => (process.env.MAGENTA_APP_URL || 'https://magenta.cyclonet.com.co').replace(/\/+$/, '');
 
@@ -15,6 +15,7 @@ const APP_URL = () => (process.env.MAGENTA_APP_URL || 'https://magenta.cyclonet.
  * - Contrato firmado en Shotra → OT en Magenta (para el ofertante, si usa Magenta).
  * - OT terminada en Magenta → Shotra marca el contrato como entregado, con el
  *   enlace del informe para el solicitante.
+ * - Contrato cancelado en Shotra → se cancela la OT si sigue abierta.
  */
 @Injectable()
 export class ShotraBridgeService implements OnModuleInit {
@@ -161,6 +162,27 @@ export class ShotraBridgeService implements OnModuleInit {
       await this.prisma.workOrder.update({ where: { id: wo.id }, data: { shotraSyncError: message.slice(0, 500) } });
       return false;
     }
+  }
+
+  /**
+   * El contrato se canceló en Shotra: la OT abierta queda cancelada con el
+   * motivo. Repetir el aviso no falla; una OT ya terminada no cambia.
+   */
+  async contractCancelled(contractId: string, dto: ShotraCancelledDto) {
+    const wo = await this.prisma.workOrder.findUnique({ where: { shotraContractId: contractId }, include: { technician: true } });
+    if (!wo) return { found: false };
+    if (wo.technician.authorizaUserId !== dto.providerAuthorizaUserId) {
+      throw new BadRequestException('El técnico de Magenta no es el ofertante de este contrato');
+    }
+    if (wo.status === 'CANCELLED' || wo.status === 'COMPLETED') return { found: true, status: wo.status, changed: false };
+    const who = dto.byRequester === false ? 'usted' : 'el cliente';
+    const reason = `Cancelado en Shotra por ${who}${dto.reason?.trim() ? `: ${dto.reason.trim()}` : ''}`.slice(0, 500);
+    const { count } = await this.prisma.workOrder.updateMany({
+      where: { id: wo.id, status: { in: ['SCHEDULED', 'IN_PROGRESS', 'ON_HOLD'] } },
+      data: { status: 'CANCELLED', cancelledAt: new Date(), cancelReason: reason },
+    });
+    this.logger.log(`OT ${wo.code} cancelada desde Shotra (contrato ${contractId})`);
+    return { found: true, status: count ? 'CANCELLED' : wo.status, changed: count > 0 };
   }
 
   /** Reintenta los avisos de entrega pendientes (Shotra caído o reiniciando). */
