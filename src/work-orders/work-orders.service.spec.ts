@@ -37,6 +37,10 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
     },
     commissionCharge: { create: jest.fn(async (args) => { calls.chargeCreate.push(args); wo.commissionCharge = args.data; }) },
     equipment: { update: jest.fn(async (args) => { calls.equipmentUpdate.push(args); }) },
+    maintenancePlan: {
+      findUnique: jest.fn(async () => overrides.plan ?? null),
+      update: jest.fn(async (args) => { calls.planUpdate = [...(calls.planUpdate ?? []), args]; }),
+    },
   };
   const prisma: any = {
     workOrder: { findFirst: jest.fn(async () => ({ ...wo })), updateMany: tx.workOrder.updateMany },
@@ -185,5 +189,20 @@ describe('WorkOrdersService con Shotra', () => {
     service.shotraCompleted$.subscribe((id) => done.push(id));
     await service.complete(TECH, 'wo-1', { chargedAmount: 90000 } as any);
     expect(done).toEqual([]);
+  });
+});
+
+describe('WorkOrdersService con mantenimiento recurrente', () => {
+  it('al cerrar con otra fecha de próximo mantenimiento, el plan se mueve a esa fecha con su hora', async () => {
+    const plan = { id: 'plan-1', active: true, nextDueAt: new Date('2027-03-10T14:00:00Z') };
+    const { service, calls } = setup({ plan });
+    await service.complete(TECH, 'wo-1', { chargedAmount: 0, nextMaintenanceAt: '2027-04-02T17:00:00.000Z' } as any);
+    expect(calls.planUpdate[0]).toEqual({ where: { id: 'plan-1' }, data: { nextDueAt: new Date('2027-04-02T14:00:00.000Z') } });
+  });
+
+  it('sin plan, cerrar no toca planes', async () => {
+    const { service, calls } = setup();
+    await service.complete(TECH, 'wo-1', { chargedAmount: 0, nextMaintenanceAt: '2027-04-02T17:00:00.000Z' } as any);
+    expect(calls.planUpdate).toBeUndefined();
   });
 });
