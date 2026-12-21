@@ -69,6 +69,8 @@ export class WorkOrdersService {
         costs: { orderBy: { createdAt: 'asc' } },
         evidence: { orderBy: { createdAt: 'asc' } },
         commissionCharge: true,
+        // La cuenta de cobro vigente (las anuladas no).
+        collectionAccounts: { where: { status: { not: 'VOIDED' } }, take: 1 },
       },
     });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');

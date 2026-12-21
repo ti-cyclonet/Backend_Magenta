@@ -19,7 +19,7 @@ El técnico usa Magenta con **todos** sus trabajos: los que le llegan por Shotra
 | 2 | App del técnico | **PWA Angular** sobre `Frontend_Magenta`, con trabajo sin conexión. Se retiran el SSR y el prerender heredados de la plantilla. |
 | 3 | Tienda e inventario | Si el técnico maneja inventario de repuestos, se apoya en **InOut** en vez de construirlo de nuevo (fase 3). |
 | 4 | Cobro de Magenta | **Comisión pequeña por trabajo realizado** (ver abajo). |
-| 5 | Facturación del técnico a sus clientes | **Se deja para después.** No está en el MVP. |
+| 5 | Facturación del técnico a sus clientes | **Cuenta de cobro: hecha** (diciembre de 2026). La factura electrónica DIAN se deja para después. |
 | 6 | Paquetes | **No hay paquete gratuito** (ni en Magenta ni en Shotra). Al registrarse, el técnico recibe el rol `tecnicoMagenta` sin contrato, usa **toda la app** y paga la comisión desde el primer trabajo. Los paquetes son opcionales y **solo suman beneficios** (ver abajo). Decidido el 2 de diciembre de 2026. |
 
 ## El centro: el equipo y su hoja de vida
@@ -45,7 +45,8 @@ Para atender cualquier tipo de equipo sin programar un módulo por cada uno, hay
 | Empresas | Varios técnicos, asignación, mapa. | 2 |
 | Pagos en línea | Mercado Pago Split 1:1 (diseño en `.kiro/specs/mercadopago-pagos-en-linea`, carpeta de trabajo CycloNet). | 3 |
 | Tienda / repuestos | Apoyada en InOut. | 3 |
-| Facturación a clientes | Cuenta de cobro o factura electrónica DIAN. | Después |
+| Cuentas de cobro a clientes | Por OT terminada, con consecutivo del técnico, enlace público y PDF. No es factura electrónica ni cambia la comisión. | Hecha |
+| Factura electrónica DIAN | Para los técnicos obligados a facturar. | Después |
 
 ## Conexión con el ecosistema
 

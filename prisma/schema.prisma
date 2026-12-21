@@ -44,6 +44,18 @@ model Technician {
   costPresets     CostPreset[]
   maintenancePlans MaintenancePlan[]
 
+  // Datos para las cuentas de cobro a sus clientes. Se copian en cada cuenta
+  // al emitirla: cambiarlos aquí no cambia las que ya envió.
+  legalName         String?  // nombre completo o razón social
+  documentType      String?  // CC, CE, NIT, PAS, PPT
+  documentNumber    String?
+  billingAddress    String?
+  paymentInfo       String?  // a dónde le pagan: "Nequi 310…", "Bancolombia ahorros…"
+  notVatResponsible Boolean  @default(false) // lo declara el técnico; pone la nota en la cuenta
+  // Último consecutivo de cuenta de cobro (el técnico puede continuar el que ya lleva).
+  collectionSeq     Int      @default(0)
+  collectionAccounts CollectionAccount[]
+
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -221,6 +233,7 @@ model WorkOrder {
   evidence       WorkOrderEvidence[]
   costs          WorkOrderCost[]
   commissionCharge CommissionCharge?
+  collectionAccounts CollectionAccount[]
 
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -360,6 +373,64 @@ enum CostKind {
   PARTS
   TRANSPORT
   OTHER
+}
+
+// ─── Cuentas de cobro del técnico a sus clientes ───────────────────────────────
+// Documento de cobro, NO factura electrónica. Guarda una copia de los datos del
+// técnico y del cliente al emitirla. No cambia la comisión de Magenta.
+model CollectionAccount {
+  id             String   @id @default(uuid())
+  technicianId   String
+  technician     Technician @relation(fields: [technicianId], references: [id])
+  workOrderId    String
+  workOrder      WorkOrder @relation(fields: [workOrderId], references: [id])
+  // Igual a workOrderId mientras no esté anulada: una sola vigente por OT.
+  activeWorkOrderId String? @unique
+
+  number         Int      // consecutivo del técnico
+  issuedAt       DateTime @default(now())
+  dueAt          DateTime?
+
+  issuerName         String
+  issuerDocumentType String
+  issuerDocument     String
+  issuerPhone        String?
+  issuerEmail        String?
+  issuerAddress      String?
+  issuerCity         String?
+  paymentInfo        String?
+  notVatResponsible  Boolean @default(false)
+
+  clientName     String
+  clientDocument String?
+  clientAddress  String?
+
+  concept        String
+  amount         Float    // chargedAmount de la OT
+  currency       String   @default("COP")
+
+  status         CollectionAccountStatus @default(ISSUED)
+  paidAt         DateTime?
+  voidedAt       DateTime?
+  voidReason     String?
+
+  // Enlace para el cliente, sin cuenta (como el informe): vence a los 90 días.
+  token          String   @unique
+  tokenExpiresAt DateTime
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([technicianId, number])
+  @@index([technicianId, status])
+  @@index([workOrderId])
+  @@map("collection_accounts")
+}
+
+enum CollectionAccountStatus {
+  ISSUED
+  PAID
+  VOIDED
 }
 
 // ─── Comisión de Magenta por uso de la herramienta ─────────────────────────────
