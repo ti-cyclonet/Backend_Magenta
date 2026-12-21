@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import { visibleTo } from '../team/order-access';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChecklistItemDef } from '../equipment/equipment-template';
 import { RatingDto } from './dto/work-order.dto';
@@ -25,7 +26,7 @@ export class ClientReportService {
 
   /** Enlace vigente de la OT; si no tiene o ya venció, uno nuevo. */
   async issue(technicianId: string, workOrderId: string) {
-    const wo = await this.prisma.workOrder.findFirst({ where: { id: workOrderId, technicianId } });
+    const wo = await this.prisma.workOrder.findFirst({ where: { id: workOrderId, ...visibleTo(technicianId) } });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');
     if (wo.status !== 'COMPLETED') throw new ConflictException('El informe se envía cuando la orden está terminada');
 
@@ -41,7 +42,7 @@ export class ClientReportService {
   /** Desactiva el enlace: quien lo tenga ya no ve el informe. */
   async revoke(technicianId: string, workOrderId: string) {
     const res = await this.prisma.workOrder.updateMany({
-      where: { id: workOrderId, technicianId },
+      where: { id: workOrderId, ...visibleTo(technicianId) },
       data: { reportToken: null, reportTokenExpiresAt: null },
     });
     if (!res.count) throw new NotFoundException('Orden de trabajo no encontrada');
@@ -53,7 +54,8 @@ export class ClientReportService {
     const wo = await this.prisma.workOrder.findUnique({
       where: { reportToken: token },
       include: {
-        technician: { select: { displayName: true, phone: true } },
+        technician: { select: { displayName: true, phone: true, teamName: true } },
+        assignedTechnician: { select: { displayName: true } },
         client: { select: { name: true } },
         equipment: { include: { type: true } },
         evidence: { orderBy: { createdAt: 'asc' } },
@@ -81,7 +83,9 @@ export class ClientReportService {
       startedAt: wo.startedAt,
       completedAt: wo.completedAt,
       address: wo.address,
-      technician: { name: wo.technician.displayName, phone: wo.technician.phone },
+      // Con empresa: responde la empresa (nombre y teléfono) y se dice quién hizo el trabajo.
+      technician: { name: wo.technician.teamName ?? wo.technician.displayName, phone: wo.technician.phone },
+      performedBy: wo.technician.teamName ? (wo.assignedTechnician ?? wo.technician).displayName : null,
       client: { name: wo.client.name },
       equipment: wo.equipment
         ? {

@@ -19,8 +19,8 @@ model Technician {
   authorizaUserId String   @unique // id del usuario en Authoriza (sub del JWT)
 
   // Número de cuenta: va en todos los códigos que genera Magenta para el
-  // técnico (MGT-001-00001). Se asigna al crearlo y no cambia. En la fase 2,
-  // una empresa tendrá su propio número de cuenta para sus técnicos.
+  // técnico (MGT-001-00001). Se asigna al crearlo y no cambia. Las órdenes de
+  // una empresa llevan el número de la empresa, no el de cada técnico.
   accountNumber   Int      @unique @default(autoincrement())
   // Último consecutivo de OT de esta cuenta (se incrementa de forma atómica).
   workOrderSeq    Int      @default(0)
@@ -60,10 +60,65 @@ model Technician {
   collectionSeq     Int      @default(0)
   collectionAccounts CollectionAccount[]
 
+  // Empresa: con nombre, la cuenta tiene equipo de trabajo y asigna órdenes a
+  // sus técnicos. Sin nombre (null), es un técnico independiente.
+  teamName          String?
+  teamMembers       TeamMember[]     @relation("company")
+  memberships       TeamMember[]     @relation("member")
+  teamInvitations   TeamInvitation[]
+  assignedOrders    WorkOrder[]      @relation("assigned")
+
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@map("technicians")
+}
+
+// ─── Equipo de trabajo de una empresa ──────────────────────────────────────────
+/// Técnico que trabaja para una empresa, con su propia cuenta. Si se retira y
+/// vuelve, es la misma fila.
+model TeamMember {
+  id                 String   @id @default(uuid())
+  companyId          String
+  company            Technician @relation("company", fields: [companyId], references: [id])
+  technicianId       String
+  technician         Technician @relation("member", fields: [technicianId], references: [id])
+  // Igual a technicianId mientras esté activo: una sola empresa a la vez.
+  activeTechnicianId String?  @unique
+
+  status             TeamMemberStatus @default(ACTIVE)
+  joinedAt           DateTime @default(now())
+  removedAt          DateTime?
+
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([companyId, technicianId])
+  @@map("team_members")
+}
+
+enum TeamMemberStatus {
+  ACTIVE
+  REMOVED
+}
+
+/// Enlace para entrar al equipo: un solo uso, vence a los 7 días.
+model TeamInvitation {
+  id         String   @id @default(uuid())
+  companyId  String
+  company    Technician @relation(fields: [companyId], references: [id])
+
+  token      String   @unique
+  note       String?  // a quién se la mandó
+  expiresAt  DateTime
+  usedAt     DateTime?
+  usedById   String?
+  revokedAt  DateTime?
+
+  createdAt  DateTime @default(now())
+
+  @@index([companyId])
+  @@map("team_invitations")
 }
 
 // ─── Clientes del técnico ──────────────────────────────────────────────────────
@@ -175,6 +230,10 @@ model WorkOrder {
   equipmentId    String?
   equipment      Equipment? @relation(fields: [equipmentId], references: [id])
 
+  // Técnico de la empresa que la hace. null = la hace el dueño (o sin asignar).
+  assignedTechnicianId String?
+  assignedTechnician   Technician? @relation("assigned", fields: [assignedTechnicianId], references: [id])
+
   kind           WorkOrderKind   @default(CORRECTIVE)
   source         WorkOrderSource @default(DIRECT)
 
@@ -216,6 +275,8 @@ model WorkOrder {
 
   // Valor cobrado al cliente: base de la comisión de Magenta.
   chargedAmount  Float?
+  // Valor que fija la empresa al crearla: el técnico asignado no lo cambia.
+  agreedAmount   Float?
   currency       String   @default("COP")
 
   // Informe para el cliente por enlace, sin cuenta: token aleatorio de 256 bits
@@ -245,6 +306,7 @@ model WorkOrder {
   @@index([technicianId, status])
   @@index([technicianId, scheduledAt])
   @@index([equipmentId])
+  @@index([assignedTechnicianId, status])
   @@unique([maintenancePlanId, planDueAt])
   @@map("work_orders")
 }
@@ -311,6 +373,8 @@ model WorkOrderCost {
   quantity     Float    @default(1)
   unitCost     Float
   total        Float    // quantity * unitCost (se guarda para reportes)
+  // Quién lo registró: el técnico asignado solo ve los suyos. null = el dueño.
+  addedById    String?
 
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
