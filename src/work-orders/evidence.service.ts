@@ -128,7 +128,7 @@ export class EvidenceService {
   }
 }
 
-function assertImage(file: UploadedImage | undefined, maxBytes: number, what: string): void {
+export function assertImage(file: UploadedImage | undefined, maxBytes: number, what: string): void {
   if (!file?.buffer?.length) throw new BadRequestException(`${what} no llegó. Intente de nuevo.`);
   if (!IMAGE_TYPES.test(file.mimetype)) throw new BadRequestException(`${what} debe ser una imagen (JPG, PNG o WebP)`);
   if (file.size > maxBytes) {
