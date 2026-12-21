@@ -1,9 +1,13 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { AuthUser } from '../auth/jwt.strategy';
 import { TechniciansService } from '../technicians/technicians.service';
+import { MAX_SIGNATURE_BYTES, UploadedImage } from '../work-orders/evidence.service';
 import { IssueCollectionAccountDto, IssuerDto, ListCollectionAccountsQuery, MarkPaidDto, VoidDto } from './collection-account.dto';
 import { CollectionAccountsService } from './collection-accounts.service';
 
@@ -30,6 +34,19 @@ export class CollectionAccountsController {
   @Put('collection-accounts/issuer')
   async saveIssuer(@CurrentUser() user: AuthUser, @Body() dto: IssuerDto) {
     return this.accounts.saveIssuer(await this.technicians.idFor(user), dto);
+  }
+
+  /** Firma del técnico (PNG, multipart "file"): va en las cuentas que haga desde ahora. */
+  @Put('collection-accounts/issuer/signature')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_SIGNATURE_BYTES, files: 1 } }))
+  async setSignature(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedImage | undefined) {
+    return this.accounts.setSignature(await this.technicians.idFor(user), file);
+  }
+
+  @Delete('collection-accounts/issuer/signature')
+  async removeSignature(@CurrentUser() user: AuthUser) {
+    return this.accounts.removeSignature(await this.technicians.idFor(user));
   }
 
   @Post('work-orders/:id/collection-account')

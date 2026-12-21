@@ -52,6 +52,10 @@ model Technician {
   billingAddress    String?
   paymentInfo       String?  // a dónde le pagan: "Nequi 310…", "Bancolombia ahorros…"
   notVatResponsible Boolean  @default(false) // lo declara el técnico; pone la nota en la cuenta
+  // Firma del técnico para sus cuentas de cobro. Cada firma nueva es otro
+  // archivo: las cuentas ya emitidas conservan la suya.
+  signatureUrl      String?
+  signaturePublicId String?
   // Último consecutivo de cuenta de cobro (el técnico puede continuar el que ya lleva).
   collectionSeq     Int      @default(0)
   collectionAccounts CollectionAccount[]
@@ -398,6 +402,7 @@ model CollectionAccount {
   issuerEmail        String?
   issuerAddress      String?
   issuerCity         String?
+  issuerSignatureUrl String?
   paymentInfo        String?
   notVatResponsible  Boolean @default(false)
 
