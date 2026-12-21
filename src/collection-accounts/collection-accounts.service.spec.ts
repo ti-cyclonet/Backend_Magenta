@@ -1,4 +1,4 @@
-import { ConflictException, GoneException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, GoneException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { newReportToken } from '../work-orders/client-report.service';
 import { CollectionAccountsService } from './collection-accounts.service';
@@ -8,6 +8,7 @@ const dto = { id: 'acc-1', concept: 'Mantenimiento del aire', clientName: 'La Fo
 const technician = {
   id: TECH, legalName: 'Carlos Rodríguez', documentType: 'CC', documentNumber: '1098765432', phone: '310', email: 'c@x.co', city: 'Cali',
   billingAddress: null, paymentInfo: 'Nequi 310', notVatResponsible: true, collectionSeq: 7,
+  signatureUrl: 'https://img/firma-1.png', signaturePublicId: 'firma-1',
 };
 const order = (over: any = {}) => ({
   id: 'wo-1', technicianId: TECH, clientId: 'c-1', status: 'COMPLETED', chargedAmount: 180000, currency: 'COP',
@@ -18,22 +19,27 @@ const account = (over: any = {}) => ({
   tokenExpiresAt: new Date(Date.now() + 1e8), workOrder: { code: 'MGT-001-00001', title: 'x', completedAt: new Date() }, ...over,
 });
 
-function setup({ wo = order(), acc = null, count = 1, max = 7 }: any = {}) {
+function setup({ wo = order(), acc = null, count = 1, max = 7, used = 0 }: any = {}) {
   const prisma: any = {
     workOrder: { findFirst: jest.fn(async () => wo) },
     client: { update: jest.fn() },
-    technician: { update: jest.fn(async (a) => ({ ...technician, ...a.data, collectionSeq: 8 })) },
+    technician: { findUniqueOrThrow: jest.fn(async () => technician), update: jest.fn(async (a) => ({ ...technician, ...a.data, collectionSeq: 8 })) },
     collectionAccount: {
       findUnique: jest.fn(async () => acc),
       findFirst: jest.fn(async () => acc),
       create: jest.fn(async (a) => a.data),
       update: jest.fn(async (a) => ({ ...acc, ...a.data })),
       updateMany: jest.fn(async () => ({ count })),
+      count: jest.fn(async () => used),
       aggregate: jest.fn(async () => ({ _max: { number: max } })),
     },
   };
   prisma.$transaction = jest.fn((fn: any) => fn(prisma));
-  return { service: new CollectionAccountsService(prisma), prisma };
+  const storage: any = {
+    uploadImage: jest.fn(async (_b, publicId) => ({ url: 'https://img/nueva.png', publicId, bytes: 1 })),
+    remove: jest.fn(),
+  };
+  return { service: new CollectionAccountsService(prisma, storage), prisma, storage };
 }
 
 describe('emitir', () => {
@@ -41,6 +47,7 @@ describe('emitir', () => {
     const { service, prisma } = setup();
     await expect(service.issue(TECH, 'wo-1', dto)).resolves.toMatchObject({
       number: 8, amount: 180000, activeWorkOrderId: 'wo-1', issuerName: 'Carlos Rodríguez', clientDocument: '900123456-7', paymentInfo: 'Nequi 310',
+      issuerSignatureUrl: 'https://img/firma-1.png',
     });
     // El cliente no tenía documento: se le guarda.
     expect(prisma.client.update).toHaveBeenCalledWith({ where: { id: 'c-1' }, data: { documentId: '900123456-7' } });
@@ -80,6 +87,33 @@ describe('consecutivo', () => {
     await service.saveIssuer(TECH, { ...issuer, nextNumber: 50 });
     expect(prisma.technician.update.mock.calls[0][0].data.collectionSeq).toBe(49);
     await expect(service.saveIssuer(TECH, { ...issuer, nextNumber: 7 })).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('firma del técnico', () => {
+  const png = { buffer: Buffer.from('x'), mimetype: 'image/png', size: 1 };
+
+  it('cada firma va en un archivo nuevo y la anterior se borra si nadie la usa', async () => {
+    const { service, prisma, storage } = setup();
+    await expect(service.setSignature(TECH, png)).resolves.toMatchObject({ signatureUrl: 'https://img/nueva.png' });
+    await service.setSignature(TECH, png);
+    expect(storage.uploadImage.mock.calls[0][1]).not.toBe(storage.uploadImage.mock.calls[1][1]);
+    expect(prisma.collectionAccount.count).toHaveBeenCalledWith({ where: { technicianId: TECH, issuerSignatureUrl: 'https://img/firma-1.png' } });
+    expect(storage.remove).toHaveBeenCalledWith('firma-1');
+  });
+
+  it('cambiarla o quitarla no borra la que usan cuentas ya emitidas', async () => {
+    const { service, storage } = setup({ used: 2 });
+    await service.setSignature(TECH, png);
+    await expect(service.removeSignature(TECH)).resolves.toMatchObject({ signatureUrl: null });
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it('rechaza lo que no es una imagen', async () => {
+    const { service, storage } = setup();
+    await expect(service.setSignature(TECH, undefined)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.setSignature(TECH, { ...png, mimetype: 'application/pdf' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(storage.uploadImage).not.toHaveBeenCalled();
   });
 });
 

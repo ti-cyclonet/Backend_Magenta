@@ -1,8 +1,11 @@
+import { randomUUID } from 'crypto';
 import { ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { CollectionAccount, Prisma, Technician } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertSameOwner } from '../common/offline';
 import { REPORT_LINK_DAYS, newReportToken } from '../work-orders/client-report.service';
+import { MAX_SIGNATURE_BYTES, UploadedImage, assertImage } from '../work-orders/evidence.service';
+import { StorageService } from '../storage/storage.service';
 import { amountInWords } from './amount-in-words';
 import { IssueCollectionAccountDto, IssuerDto, ListCollectionAccountsQuery } from './collection-account.dto';
 
@@ -18,7 +21,10 @@ const linkExpiry = () => new Date(Date.now() + REPORT_LINK_DAYS * 24 * 60 * 60 *
  */
 @Injectable()
 export class CollectionAccountsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   private issuerOf(t: Technician) {
     return {
@@ -28,6 +34,7 @@ export class CollectionAccountsService {
       billingAddress: t.billingAddress,
       paymentInfo: t.paymentInfo,
       notVatResponsible: t.notVatResponsible,
+      signatureUrl: t.signatureUrl,
       nextNumber: t.collectionSeq + 1,
       complete: !!(t.legalName && t.documentType && t.documentNumber),
     };
@@ -51,6 +58,34 @@ export class CollectionAccountsService {
       update.collectionSeq = nextNumber - 1;
     }
     return this.issuerOf(await this.prisma.technician.update({ where: { id: technicianId }, data: update }));
+  }
+
+  /**
+   * Firma del técnico. Cada una se sube con un id nuevo, sin reemplazar el
+   * archivo anterior: las cuentas ya emitidas conservan la que tenían.
+   */
+  async setSignature(technicianId: string, file: UploadedImage | undefined) {
+    assertImage(file, MAX_SIGNATURE_BYTES, 'La firma');
+    const stored = await this.storage.uploadImage(file!.buffer, `magenta/firmas/${technicianId}/cobro-${randomUUID()}`);
+    return this.replaceSignature(technicianId, stored.url, stored.publicId);
+  }
+
+  /** Las cuentas nuevas salen sin firma; las ya emitidas no cambian. */
+  removeSignature(technicianId: string) {
+    return this.replaceSignature(technicianId, null, null);
+  }
+
+  private async replaceSignature(technicianId: string, url: string | null, publicId: string | null) {
+    const before = await this.prisma.technician.findUniqueOrThrow({ where: { id: technicianId } });
+    const after = await this.prisma.technician.update({
+      where: { id: technicianId },
+      data: { signatureUrl: url, signaturePublicId: publicId },
+    });
+    // La anterior se borra del almacenamiento solo si ninguna cuenta la usa.
+    if (before.signatureUrl && !(await this.prisma.collectionAccount.count({ where: { technicianId, issuerSignatureUrl: before.signatureUrl } }))) {
+      await this.storage.remove(before.signaturePublicId);
+    }
+    return this.issuerOf(after);
   }
 
   async list(technicianId: string, query: ListCollectionAccountsQuery) {
@@ -111,6 +146,7 @@ export class CollectionAccountsService {
             issuerEmail: t.email,
             issuerAddress: t.billingAddress,
             issuerCity: t.city,
+            issuerSignatureUrl: t.signatureUrl,
             paymentInfo: t.paymentInfo,
             notVatResponsible: t.notVatResponsible,
             clientName: dto.clientName,
@@ -196,6 +232,7 @@ export class CollectionAccountsService {
       issuer: {
         name: a.issuerName, documentType: a.issuerDocumentType, document: a.issuerDocument,
         phone: a.issuerPhone, email: a.issuerEmail, address: a.issuerAddress, city: a.issuerCity,
+        signatureUrl: a.issuerSignatureUrl,
       },
       client: { name: a.clientName, document: a.clientDocument, address: a.clientAddress },
       workOrder: a.workOrder,
