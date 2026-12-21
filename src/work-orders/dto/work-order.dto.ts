@@ -1,7 +1,7 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
 import {
   IsDateString, IsEnum, IsInt, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches,
-  Max, MaxLength, Min, MinLength,
+  Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { CostKind, EquipmentStatus, EvidenceStage, WorkOrderKind, WorkOrderStatus } from '@prisma/client';
 
@@ -40,10 +40,24 @@ export class CreateWorkOrderDto {
 
   @IsOptional() @IsLongitude()
   longitude?: number;
+
+  /** Empresa: técnico de su equipo que la hará. */
+  @IsOptional() @IsUUID()
+  assignedTechnicianId?: string;
+
+  /** Empresa: valor que se le cobra al cliente; el técnico asignado no lo cambia. null lo quita. */
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(1_000_000_000)
+  agreedAmount?: number | null;
+}
+
+/** Asignar, reasignar o (null) dejar sin asignar. */
+export class AssignDto {
+  @ValidateIf((o) => o.technicianId !== null) @IsUUID()
+  technicianId: string | null;
 }
 
 /** Cliente y equipo no se cambian: la OT ya es parte de su historia. */
-export class UpdateWorkOrderDto extends PartialType(OmitType(CreateWorkOrderDto, ['id', 'clientId', 'equipmentId'] as const)) {
+export class UpdateWorkOrderDto extends PartialType(OmitType(CreateWorkOrderDto, ['id', 'clientId', 'equipmentId', 'assignedTechnicianId'] as const)) {
   /** Respuestas al checklist del tipo de equipo, se pueden ir guardando. */
   @IsOptional() @IsObject()
   checklist?: Record<string, unknown>;

@@ -8,7 +8,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { AuthUser } from '../auth/jwt.strategy';
 import { TechniciansService } from '../technicians/technicians.service';
 import {
-  ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, EvidenceDto, ListWorkOrdersQuery, SummaryQuery,
+  AssignDto, ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, EvidenceDto, ListWorkOrdersQuery, SummaryQuery,
   UpdateCostDto, UpdateWorkOrderDto,
 } from './dto/work-order.dto';
 import { WorkOrdersService } from './work-orders.service';
@@ -54,6 +54,12 @@ export class WorkOrdersController {
   @Patch(':id')
   async update(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateWorkOrderDto) {
     return this.workOrders.update(await this.tech(user), id, dto);
+  }
+
+  /** Empresa: asigna la orden a un técnico de su equipo, o la deja sin asignar (null). */
+  @Put(':id/assignment')
+  async assign(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignDto) {
+    return this.workOrders.assign(await this.tech(user), id, dto.technicianId);
   }
 
   @Post(':id/status')

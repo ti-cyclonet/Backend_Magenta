@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { WorkOrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
+import { visibleTo } from '../team/order-access';
 import { photoItem } from '../equipment/equipment-template';
 import { EvidenceDto } from './dto/work-order.dto';
 
@@ -36,7 +37,7 @@ export class EvidenceService {
 
   private async openOrder(technicianId: string, workOrderId: string) {
     const wo = await this.prisma.workOrder.findFirst({
-      where: { id: workOrderId, technicianId },
+      where: { id: workOrderId, ...visibleTo(technicianId) },
       include: { equipment: { include: { type: true } } },
     });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');
@@ -79,7 +80,7 @@ export class EvidenceService {
 
     const stored = await this.storage.uploadImage(
       file!.buffer,
-      `magenta/evidencias/${technicianId}/${workOrderId}/${dto.id}`,
+      `magenta/evidencias/${wo.technicianId}/${workOrderId}/${dto.id}`,
     );
     try {
       return await this.prisma.workOrderEvidence.create({
@@ -117,10 +118,10 @@ export class EvidenceService {
    */
   async setSignature(technicianId: string, workOrderId: string, file: UploadedImage | undefined) {
     assertImage(file, MAX_SIGNATURE_BYTES, 'La firma');
-    await this.openOrder(technicianId, workOrderId);
+    const wo = await this.openOrder(technicianId, workOrderId);
     const stored = await this.storage.uploadImage(
       file!.buffer,
-      `magenta/firmas/${technicianId}/${workOrderId}`,
+      `magenta/firmas/${wo.technicianId}/${workOrderId}`,
       { overwrite: true, invalidate: true, transformation: undefined },
     );
     await this.prisma.workOrder.update({ where: { id: workOrderId }, data: { signatureUrl: stored.url } });

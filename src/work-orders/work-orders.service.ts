@@ -7,6 +7,7 @@ import { CommissionSchemeSource } from '../commissions/commission-scheme.source'
 import { periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
 import { assertSameOwner } from '../common/offline';
+import { assertOwner, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
 import { Subject } from 'rxjs';
 import { withTimeOf } from '../maintenance-plans/plan-schedule';
 import {
@@ -19,6 +20,12 @@ import {
 
 /** Margen para la hora del teléfono, que puede ir algo adelantada. */
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/** Lo que se muestra del equipo de trabajo en una orden. */
+const TEAM_INCLUDE = {
+  technician: { select: { teamName: true, phone: true } },
+  assignedTechnician: { select: { id: true, displayName: true, phone: true } },
+} satisfies Prisma.WorkOrderInclude;
 
 const asObject = (v: Prisma.JsonValue): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -35,8 +42,9 @@ export class WorkOrdersService {
     private readonly schemes: CommissionSchemeSource,
   ) {}
 
-  list(technicianId: string, query: ListWorkOrdersQuery) {
-    const where: Prisma.WorkOrderWhereInput = { technicianId };
+  /** Las propias y las que le asignó su empresa: una sola agenda. */
+  async list(technicianId: string, query: ListWorkOrdersQuery) {
+    const where: Prisma.WorkOrderWhereInput = visibleTo(technicianId);
     if (query.status) where.status = query.status;
     if (query.clientId) where.clientId = query.clientId;
     if (query.equipmentId) where.equipmentId = query.equipmentId;
@@ -47,7 +55,7 @@ export class WorkOrdersService {
         ...(query.to ? { lt: new Date(query.to) } : {}),
       };
     }
-    return this.prisma.workOrder.findMany({
+    const list = await this.prisma.workOrder.findMany({
       where,
       orderBy: agenda ? { scheduledAt: 'asc' } : { createdAt: 'desc' },
       take: query.take ?? 50,
@@ -55,14 +63,20 @@ export class WorkOrdersService {
       include: {
         client: { select: { id: true, name: true, phone: true } },
         equipment: { select: { id: true, name: true } },
+        ...TEAM_INCLUDE,
       },
     });
+    return list.map((wo) => withTeam(wo, technicianId));
   }
 
-  /** OT con cliente, equipo, costos, evidencias, comisión y utilidad. */
+  /**
+   * OT con cliente, equipo, costos, evidencias, comisión y utilidad. Al
+   * técnico asignado no le llegan la utilidad, la comisión, la cuenta de cobro,
+   * los costos de otros ni las notas y documentos del cliente.
+   */
   async get(technicianId: string, id: string) {
     const wo = await this.prisma.workOrder.findFirst({
-      where: { id, technicianId },
+      where: { id, ...visibleTo(technicianId) },
       include: {
         client: true,
         equipment: { include: { type: true } },
@@ -71,11 +85,23 @@ export class WorkOrdersService {
         commissionCharge: true,
         // La cuenta de cobro vigente (las anuladas no).
         collectionAccounts: { where: { status: { not: 'VOIDED' } }, take: 1 },
+        ...TEAM_INCLUDE,
       },
     });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');
+    if (roleIn(wo, technicianId) === 'ASSIGNEE') {
+      const { id: clientId, name, phone, address, city, latitude, longitude } = wo.client;
+      return {
+        ...withTeam(wo, technicianId),
+        client: { id: clientId, name, phone, address, city, latitude, longitude },
+        costs: wo.costs.filter((c) => c.addedById === technicianId),
+        commissionCharge: null,
+        collectionAccounts: [],
+        totals: null,
+      };
+    }
     return {
-      ...wo,
+      ...withTeam(wo, technicianId),
       totals: profitOf({
         chargedAmount: wo.chargedAmount,
         costs: wo.costs,
@@ -84,9 +110,10 @@ export class WorkOrdersService {
     };
   }
 
+  /** La OT si es suya o se la asignaron; si no, 404. */
   private async own(technicianId: string, id: string) {
     const wo = await this.prisma.workOrder.findFirst({
-      where: { id, technicianId },
+      where: { id, ...visibleTo(technicianId) },
       include: {
         equipment: { include: { type: true } },
         // Fotos ligadas a ítems del checklist (para los ítems "photo" obligatorios)
@@ -136,6 +163,7 @@ export class WorkOrdersService {
         data: { workOrderSeq: { increment: 1 } },
         select: { accountNumber: true, workOrderSeq: true },
       });
+      if (dto.assignedTechnicianId) await lockActiveMember(tx, technicianId, dto.assignedTechnicianId);
       return tx.workOrder.create({
         data: {
           id: dto.id,
@@ -151,6 +179,8 @@ export class WorkOrdersService {
           address: dto.address ?? client.address,
           latitude: hasCoords ? dto.latitude : client.latitude,
           longitude: hasCoords ? dto.longitude : client.longitude,
+          assignedTechnicianId: dto.assignedTechnicianId,
+          agreedAmount: dto.agreedAmount,
           ...extra,
         },
       });
@@ -227,13 +257,40 @@ export class WorkOrdersService {
     const wo = await this.own(technicianId, id);
     if (isClosed(wo.status)) throw new ConflictException('La OT ya está cerrada y no se puede cambiar');
     const { scheduledAt, checklist, ...rest } = dto;
-    await this.prisma.workOrder.update({
-      where: { id },
+    if (roleIn(wo, technicianId) === 'ASSIGNEE') {
+      // El técnico asignado guarda su avance; lo demás lo decide la empresa.
+      const { findings, recommendations, ...others } = rest;
+      if (scheduledAt !== undefined || Object.values(others).some((v) => v !== undefined)) {
+        assertOwner(wo, technicianId, 'cambiar los datos de la orden');
+      }
+    }
+    // Condicional: si la reasignaron o la cerraron en el medio, no se pisa.
+    const { count } = await this.prisma.workOrder.updateMany({
+      where: { id, ...visibleTo(technicianId), status: wo.status },
       data: {
         ...rest,
         ...(scheduledAt === undefined ? {} : { scheduledAt: scheduledAt ? new Date(scheduledAt) : null }),
         ...(checklist ? { checklist: { ...asObject(wo.checklist), ...checklist } as Prisma.InputJsonValue } : {}),
       },
+    });
+    if (count === 0) throw new ConflictException('La OT cambió mientras tanto; vuelva a cargarla');
+    return this.get(technicianId, id);
+  }
+
+  /** La empresa asigna la orden a un técnico de su equipo, la reasigna o la deja sin asignar. */
+  async assign(technicianId: string, id: string, toId: string | null) {
+    const wo = await this.own(technicianId, id);
+    assertOwner(wo, technicianId, 'asignar la orden');
+    if (isClosed(wo.status)) throw new ConflictException('La OT ya está cerrada y no se puede reasignar');
+    // En Shotra el cliente contrató a una persona concreta.
+    if (wo.source === 'SHOTRA' && toId) throw new ConflictException('Una orden de Shotra no se puede asignar a otro técnico');
+    await this.prisma.$transaction(async (tx) => {
+      if (toId) await lockActiveMember(tx, technicianId, toId);
+      const { count } = await tx.workOrder.updateMany({
+        where: { id, technicianId, status: { in: ['SCHEDULED', 'IN_PROGRESS', 'ON_HOLD'] } },
+        data: { assignedTechnicianId: toId },
+      });
+      if (count === 0) throw new ConflictException('La OT cambió de estado mientras tanto; vuelva a cargarla');
     });
     return this.get(technicianId, id);
   }
@@ -242,6 +299,7 @@ export class WorkOrdersService {
   async changeStatus(technicianId: string, id: string, dto: ChangeStatusDto) {
     const wo = await this.own(technicianId, id);
     const to = dto.status as WorkOrderStatus;
+    if (to === 'CANCELLED') assertOwner(wo, technicianId, 'cancelar la orden');
     if (wo.status === to) return this.get(technicianId, id);
     if (!canTransition(wo.status, to)) {
       throw new ConflictException(`No se puede pasar de ${wo.status} a ${to}`);
@@ -262,7 +320,7 @@ export class WorkOrdersService {
 
     // Condicional: si otra petición cambió el estado en el medio, no se pisa.
     const { count } = await this.prisma.workOrder.updateMany({
-      where: { id, technicianId, status: { in: statusesBefore(to) } },
+      where: { id, ...visibleTo(technicianId), status: { in: statusesBefore(to) } },
       data,
     });
     if (count === 0) throw new ConflictException('La OT cambió de estado mientras tanto; vuelva a cargarla');
@@ -296,13 +354,16 @@ export class WorkOrdersService {
     }
 
     // En una OT de Shotra el valor es el acordado allá, no el que escriba el técnico.
-    const chargedAmount = wo.source === 'SHOTRA' && wo.shotraAgreedPrice != null ? wo.shotraAgreedPrice : dto.chargedAmount;
+    // Si la empresa fijó el valor, el técnico asignado no lo cambia.
+    const fixed = wo.source === 'SHOTRA' ? wo.shotraAgreedPrice
+      : roleIn(wo, technicianId) === 'ASSIGNEE' ? wo.agreedAmount : null;
+    const chargedAmount = fixed ?? dto.chargedAmount;
     const period = periodKey(now);
     const commission = await this.schemes.commissionFor(chargedAmount, period);
 
     const closed = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.workOrder.updateMany({
-        where: { id, technicianId, status: { in: statusesBefore('COMPLETED') } },
+        where: { id, ...visibleTo(technicianId), status: { in: statusesBefore('COMPLETED') } },
         data: {
           status: 'COMPLETED',
           completedAt,
@@ -320,7 +381,8 @@ export class WorkOrdersService {
         await tx.commissionCharge.create({
           data: {
             workOrderId: id,
-            technicianId,
+            // Paga el dueño de la orden (la empresa), no quien la termina.
+            technicianId: wo.technicianId,
             source: wo.source,
             grossAmount: chargedAmount,
             ratePercent: commission.ratePercent,
@@ -396,13 +458,19 @@ export class WorkOrdersService {
         quantity,
         unitCost: dto.unitCost,
         total: costTotal(quantity, dto.unitCost),
+        addedById: technicianId,
       },
     });
   }
 
+  /** El dueño cambia cualquier costo; el técnico asignado, solo los que él agregó. */
+  private costOf(wo: { id: string; technicianId: string }, technicianId: string, costId: string) {
+    return { id: costId, workOrderId: wo.id, ...(roleIn(wo, technicianId) === 'ASSIGNEE' ? { addedById: technicianId } : {}) };
+  }
+
   async updateCost(technicianId: string, workOrderId: string, costId: string, dto: UpdateCostDto) {
-    await this.openForCosts(technicianId, workOrderId);
-    const cost = await this.prisma.workOrderCost.findFirst({ where: { id: costId, workOrderId } });
+    const wo = await this.openForCosts(technicianId, workOrderId);
+    const cost = await this.prisma.workOrderCost.findFirst({ where: this.costOf(wo, technicianId, costId) });
     if (!cost) throw new NotFoundException('Costo no encontrado');
     const quantity = dto.quantity ?? cost.quantity;
     const unitCost = dto.unitCost ?? cost.unitCost;
@@ -413,9 +481,9 @@ export class WorkOrdersService {
   }
 
   async removeCost(technicianId: string, workOrderId: string, costId: string) {
-    await this.openForCosts(technicianId, workOrderId);
+    const wo = await this.openForCosts(technicianId, workOrderId);
     // Repetir el borrado (reenvío sin conexión) no falla.
-    const { count } = await this.prisma.workOrderCost.deleteMany({ where: { id: costId, workOrderId } });
+    const { count } = await this.prisma.workOrderCost.deleteMany({ where: this.costOf(wo, technicianId, costId) });
     return { deleted: count > 0 };
   }
 
@@ -464,4 +532,11 @@ export class WorkOrdersService {
       profit: round(totals.profit),
     };
   }
+}
+
+/** Papel de quien consulta y nombre de la empresa, para mostrarlos en la orden. */
+function withTeam<T extends { technicianId: string; technician?: { teamName: string | null; phone: string | null } | null }>(wo: T, technicianId: string) {
+  const { technician, ...rest } = wo;
+  const role = roleIn(wo, technicianId);
+  return { ...rest, role, company: role === 'ASSIGNEE' ? { name: technician?.teamName ?? null, phone: technician?.phone ?? null } : null };
 }
