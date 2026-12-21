@@ -15,7 +15,7 @@ El técnico usa Magenta con **todos** sus trabajos: los que le llegan por Shotra
 
 | # | Tema | Decisión |
 |---|---|---|
-| 1 | Público del MVP | **Técnico independiente.** Las empresas con varios técnicos quedan para la fase 2. |
+| 1 | Público del MVP | **Técnico independiente.** Las empresas con varios técnicos se agregaron en la fase 2 (`EMPRESAS.md`). |
 | 2 | App del técnico | **PWA Angular** sobre `Frontend_Magenta`, con trabajo sin conexión. Se retiran el SSR y el prerender heredados de la plantilla. |
 | 3 | Tienda e inventario | Si el técnico maneja inventario de repuestos, se apoya en **InOut** en vez de construirlo de nuevo (fase 3). |
 | 4 | Cobro de Magenta | **Comisión pequeña por trabajo realizado** (ver abajo). |
@@ -42,7 +42,7 @@ Para atender cualquier tipo de equipo sin programar un módulo por cada uno, hay
 | Mantenimiento preventivo | Planes recurrentes que generan las OT solas. | 2 |
 | Informe y calificación del cliente | Informe PDF por enlace y calificación para clientes propios. Los de Shotra se califican en Shotra. | 2 |
 | Ranking e indicadores | OT a tiempo, tiempo de respuesta, fallas repetidas por equipo, MTBF/MTTR, utilidad, calificación. | 2 |
-| Empresas | Varios técnicos, asignación, mapa. | 2 |
+| Empresas | Equipo de trabajo por invitación y asignación de órdenes: hecho. Control por técnico y mapa: pendientes. Ver `EMPRESAS.md`. | 2 |
 | Pagos en línea | Mercado Pago Split 1:1 (diseño en `.kiro/specs/mercadopago-pagos-en-linea`, carpeta de trabajo CycloNet). | 3 |
 | Tienda / repuestos | Apoyada en InOut. | 3 |
 | Cuentas de cobro a clientes | Por OT terminada, con consecutivo del técnico, enlace público y PDF. No es factura electrónica ni cambia la comisión. | Hecha |
@@ -65,7 +65,7 @@ FactoNet: el técnico paga ahí las facturas de Authoriza
 Magenta cobra por los beneficios de la herramienta, no por conseguir el trabajo.
 
 - **Cuándo:** al pasar una OT a `COMPLETED` con valor cobrado (`chargedAmount`) mayor que cero. Una OT cancelada o sin valor no genera cargo.
-- **A quién:** al técnico, por **todas** sus OT, vengan de Shotra o de clientes propios.
+- **A quién:** al dueño de la OT, por **todas** las suyas, vengan de Shotra o de clientes propios. Si la OT es de una empresa, paga la empresa, no el técnico que la hizo.
 - **Cuánto:** lo configura el administrador en **Authoriza → Configuración → Comisiones**, por periodo (mes), junto con las de Shotra e InOut. Valor inicial: **2 %** del valor cobrado, con tope de **$10.000 COP por OT** (por confirmar). Se aplica el esquema del mes en que se cierra la OT, y los cambios no son retroactivos.
 - **Contrato de uso:** al registrarse, Authoriza le crea al técnico su contrato de uso (paquete `MAGENTA COMISIONES`, valor 0, mensual, día de pago 1), con el rol `tecnicoMagenta` ligado a él.
 - **Facturación:** igual que en Shotra. Los cargos (`CommissionCharge`) se acumulan; desde el día de corte (5 días antes del día 1, hora de Colombia), a quien supere el mínimo del esquema ($12.000 al inicio) se le emite una factura en Authoriza ligada a su contrato de uso, con todo lo acumulado. Si no llega al mínimo, sigue acumulando. El técnico paga en FactoNet.

@@ -6,7 +6,8 @@ import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
  * Roles que Authoriza emite para la aplicación Magenta.
  * PENDIENTE: crear la aplicación "Magenta" y estos roles en Authoriza.
  * - tecnicoMagenta: técnico independiente (público del MVP).
- * - adminMagenta: empresa de servicios técnicos (fase 2).
+ * - adminMagenta: reservado. Las empresas usan tecnicoMagenta: el equipo de
+ *   trabajo se maneja en Magenta (docs/EMPRESAS.md).
  */
 export const MAGENTA_ROLES = ['tecnicoMagenta', 'adminMagenta'];
 

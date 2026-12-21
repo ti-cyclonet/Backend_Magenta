@@ -1,0 +1,83 @@
+import { ForbiddenException } from '@nestjs/common';
+import { visibleTo } from '../team/order-access';
+import { WorkOrdersService } from './work-orders.service';
+
+const EMPRESA = 'empresa';
+const ANA = 'ana';
+
+/** Orden de la empresa, asignada a Ana, en curso. */
+function setup(over: Record<string, any> = {}) {
+  const wo: any = {
+    id: 'wo', technicianId: EMPRESA, assignedTechnicianId: ANA, status: 'IN_PROGRESS', source: 'DIRECT', currency: 'COP',
+    startedAt: new Date(), checklist: {}, findings: null, recommendations: null, signedByName: null, chargedAmount: null, agreedAmount: null,
+    equipment: null, evidence: [], commissionCharge: { commissionAmount: 3000 }, collectionAccounts: [{ number: 1 }],
+    client: { id: 'c', name: 'Hotel', phone: '1', address: 'Cra 1', city: null, latitude: null, longitude: null, notes: 'privado', documentId: 'NIT' },
+    costs: [{ id: 'k1', total: 5000, addedById: EMPRESA }, { id: 'k2', total: 7000, addedById: ANA }],
+    technician: { teamName: 'Fríos SAS', phone: '300' }, assignedTechnician: { id: ANA, displayName: 'Ana', phone: null },
+    ...over,
+  };
+  const charges: any[] = [];
+  const updateMany = jest.fn(async (args: any) => { Object.assign(wo, args.data); return { count: 1 }; });
+  const prisma: any = {
+    workOrder: { findFirst: jest.fn(async () => ({ ...wo })), updateMany },
+    workOrderCost: { deleteMany: jest.fn(async () => ({ count: 0 })) },
+    $transaction: async (fn: any) => fn({ workOrder: { updateMany }, commissionCharge: { create: async (a: any) => charges.push(a.data) } }),
+  };
+  const schemes: any = { commissionFor: async (a: number) => ({ ratePercent: 2, commissionAmount: a * 0.02 }) };
+  return { service: new WorkOrdersService(prisma, {} as any, {} as any, schemes), prisma, charges, wo };
+}
+
+describe('órdenes asignadas por una empresa', () => {
+  it('se ven las propias y las asignadas con vínculo activo', () => {
+    expect(visibleTo(ANA)).toEqual({
+      OR: [
+        { technicianId: ANA },
+        { assignedTechnicianId: ANA, technician: { teamMembers: { some: { activeTechnicianId: ANA } } } },
+      ],
+    });
+  });
+
+  it('al técnico no le llegan utilidad, comisión, cobro, costos ajenos ni datos privados del cliente', async () => {
+    const res: any = await setup().service.get(ANA, 'wo');
+    expect(res).toMatchObject({ role: 'ASSIGNEE', company: { name: 'Fríos SAS' }, totals: null, commissionCharge: null, collectionAccounts: [] });
+    expect(res.costs.map((c: any) => c.id)).toEqual(['k2']);
+    expect(res.client).not.toHaveProperty('notes');
+    expect(res.client).not.toHaveProperty('documentId');
+  });
+
+  it('la empresa sí ve todo', async () => {
+    const res: any = await setup().service.get(EMPRESA, 'wo');
+    expect(res.role).toBe('OWNER');
+    expect(res.costs).toHaveLength(2);
+    expect(res.totals.commission).toBe(3000);
+  });
+
+  it('la comisión se cobra a la empresa, sobre el valor que ella fijó', async () => {
+    const { service, charges } = setup({ agreedAmount: 200000 });
+    await service.complete(ANA, 'wo', { chargedAmount: 1 } as any);
+    expect(charges).toEqual([expect.objectContaining({ technicianId: EMPRESA, grossAmount: 200000 })]);
+  });
+
+  it('sin valor fijado, vale el que escribe el técnico', async () => {
+    const { service, charges } = setup();
+    await service.complete(ANA, 'wo', { chargedAmount: 90000 } as any);
+    expect(charges[0]).toMatchObject({ technicianId: EMPRESA, grossAmount: 90000 });
+  });
+
+  it('el técnico no cancela, reprograma, cambia el valor ni asigna', async () => {
+    const { service, prisma } = setup();
+    await expect(service.changeStatus(ANA, 'wo', { status: 'CANCELLED', reason: 'x' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update(ANA, 'wo', { scheduledAt: '2026-12-22T10:00:00Z' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update(ANA, 'wo', { agreedAmount: 1 })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.assign(ANA, 'wo', null)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.workOrder.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('el técnico guarda su avance y solo borra sus costos', async () => {
+    const { service, prisma } = setup();
+    await service.update(ANA, 'wo', { findings: 'Filtro sucio', checklist: { filtros: true } });
+    expect(prisma.workOrder.updateMany).toHaveBeenCalled();
+    await service.removeCost(ANA, 'wo', 'k1');
+    expect(prisma.workOrderCost.deleteMany).toHaveBeenCalledWith({ where: { id: 'k1', workOrderId: 'wo', addedById: ANA } });
+  });
+});
