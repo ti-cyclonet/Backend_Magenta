@@ -1,6 +1,6 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
 import {
-  IsDateString, IsEnum, IsInt, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches,
+  IsDateString, IsEnum, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches,
   Max, MaxLength, Min, MinLength, ValidateIf,
 } from 'class-validator';
 import { CostKind, EquipmentStatus, EvidenceStage, WorkOrderKind, WorkOrderStatus } from '@prisma/client';
@@ -129,6 +129,10 @@ export class ListWorkOrdersQuery {
   /** Empresa: solo las de un técnico (o las suyas, con su propio id); "none" = sin asignar. */
   @IsOptional() @Matches(TECHNICIAN_FILTER, { message: 'assignee debe ser un id o "none"' })
   assignee?: string;
+
+  /** Atrasadas: programadas para un día anterior a hoy (Colombia) y sin iniciar. */
+  @IsOptional() @IsIn(['true'])
+  overdue?: string;
 
   /** Agenda: OT programadas desde / hasta. */
   @IsOptional() @IsDateString()

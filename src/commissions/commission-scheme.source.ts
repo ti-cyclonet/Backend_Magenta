@@ -8,6 +8,8 @@ export interface ActiveScheme {
   validFrom: string;
   validTo: string | null;
   billingThreshold: number;
+  /** Tope de comisión por técnico y mes; null = sin tope. */
+  monthlyCap?: number | null;
   tiers: (Omit<CommissionRuleLike, 'active'> & { planKey: string })[];
 }
 
@@ -62,6 +64,14 @@ export class CommissionSchemeSource {
     return scheme ? scheme.billingThreshold : DEFAULT_BILLING_THRESHOLD;
   }
 
+  /** Tope mensual por técnico; sin respuesta de Authoriza, el del respaldo local. */
+  async monthlyCap(period: string): Promise<number | null> {
+    const scheme = await this.active(period);
+    if (scheme) return scheme.monthlyCap ?? null;
+    const rule = await this.prisma.commissionRule.findFirst({ where: { planKey: PLAN_KEY, active: true }, select: { monthlyCap: true } });
+    return rule?.monthlyCap ?? null;
+  }
+
   private async saveBackup(scheme: ActiveScheme) {
     await this.prisma.$transaction([
       this.prisma.commissionRule.deleteMany({}),
@@ -69,6 +79,7 @@ export class CommissionSchemeSource {
         data: scheme.tiers.map((t) => ({
           planKey: t.planKey, minAmount: t.minAmount, maxAmount: t.maxAmount, ratePercent: t.ratePercent,
           minFee: t.minFee, maxFee: t.maxFee, priority: t.priority, active: true,
+          monthlyCap: scheme.monthlyCap ?? null,
         })),
       }),
     ]);

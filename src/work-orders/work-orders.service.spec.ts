@@ -36,7 +36,8 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
         return { count: 1 };
       }),
     },
-    commissionCharge: { create: jest.fn(async (args) => { calls.chargeCreate.push(args); wo.commissionCharge = args.data; }) },
+    $executeRaw: jest.fn(async () => 0),
+    commissionCharge: { aggregate: jest.fn(async () => ({ _sum: { commissionAmount: overrides.used ?? null } })), create: jest.fn(async (args) => { calls.chargeCreate.push(args); wo.commissionCharge = args.data; }) },
     equipment: { update: jest.fn(async (args) => { calls.equipmentUpdate.push(args); }) },
     maintenancePlan: {
       findUnique: jest.fn(async () => overrides.plan ?? null),
@@ -49,6 +50,7 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
     $transaction: jest.fn(async (fn) => fn(tx)),
   };
   const schemes: any = {
+    monthlyCap: jest.fn(async () => overrides.cap ?? null),
     commissionFor: jest.fn(async (amount: number) =>
       amount > 0 ? { ratePercent: 2, commissionAmount: Math.min(Math.round(amount * 0.02), 10000) } : null),
   };
@@ -57,6 +59,17 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
 }
 
 describe('WorkOrdersService.complete', () => {
+  it('tope mensual: cobra solo lo que falta y, ya en el tope, no cobra', async () => {
+    const parcial = setup({ cap: 50000, used: 48000 });
+    await parcial.service.complete(TECH, 'wo-1', { chargedAmount: 300000 } as any);
+    expect(parcial.calls.chargeCreate[0].data).toMatchObject({ commissionAmount: 2000, uncappedAmount: 6000 });
+    expect(parcial.calls.chargeCreate[0].data.status).toBeUndefined();
+
+    const lleno = setup({ cap: 50000, used: 50000 });
+    await lleno.service.complete(TECH, 'wo-1', { chargedAmount: 300000 } as any);
+    expect(lleno.calls.chargeCreate[0].data).toMatchObject({ commissionAmount: 0, uncappedAmount: 6000, status: 'WAIVED' });
+  });
+
   it('cierra la OT, devenga la comisión y actualiza el equipo', async () => {
     const { service, wo, calls } = setup();
     const result = await service.complete(TECH, 'wo-1', { chargedAmount: 150000, equipmentStatus: 'OPERATIVE' } as any);

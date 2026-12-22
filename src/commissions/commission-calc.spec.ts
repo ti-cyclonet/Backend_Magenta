@@ -1,4 +1,4 @@
-import { calculateCommission, periodKey, pickRule, CommissionRuleLike } from './commission-calc';
+import { applyMonthlyCap, capUsage, calculateCommission, periodKey, pickRule, CommissionRuleLike } from './commission-calc';
 
 const base: CommissionRuleLike = {
   minAmount: 0,
@@ -52,5 +52,29 @@ describe('periodKey', () => {
     // 1 de enero 03:00 UTC = 31 de diciembre 22:00 en Bogotá
     expect(periodKey(new Date('2027-01-01T03:00:00Z'))).toBe('2026-12');
     expect(periodKey(new Date('2027-01-01T06:00:00Z'))).toBe('2027-01');
+  });
+});
+
+describe('tope mensual por técnico', () => {
+  it('sin tope no cambia nada; con tope cobra lo que falta y nunca menos de cero', () => {
+    expect(applyMonthlyCap(6000, 90000, null)).toEqual({ amount: 6000, uncappedAmount: null });
+    expect(applyMonthlyCap(6000, 44000, 50000)).toEqual({ amount: 6000, uncappedAmount: null });
+    expect(applyMonthlyCap(6000, 48000, 50000)).toEqual({ amount: 2000, uncappedAmount: 6000 });
+    // Meses que ya iban por encima cuando se puso el tope.
+    expect(applyMonthlyCap(6000, 80000, 50000)).toEqual({ amount: 0, uncappedAmount: 6000 });
+  });
+
+  it('suma por persona: el dueño y cada técnico por su lado', () => {
+    const ana = { id: 'ana', displayName: 'Ana' };
+    const rows = capUsage([
+      { commissionAmount: 3000, uncappedAmount: null, status: 'ACCRUED', assigned: null },
+      { commissionAmount: 50000, uncappedAmount: null, status: 'INVOICED', assigned: ana },
+      { commissionAmount: 0, uncappedAmount: 6000, status: 'WAIVED', assigned: ana },
+    ], { id: 'emp', displayName: 'Fríos SAS' });
+    expect(rows).toEqual([
+      { technicianId: 'ana', name: 'Ana', self: false, commission: 50000, saved: 6000 },
+      { technicianId: 'emp', name: 'Fríos SAS', self: true, commission: 3000, saved: 0 },
+    ]);
+    expect(capUsage([], { id: 'x', displayName: 'X' })).toHaveLength(1);
   });
 });

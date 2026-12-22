@@ -2,13 +2,14 @@ import { CommissionSchemeSource, DEFAULT_BILLING_THRESHOLD } from './commission-
 import { periodKey } from './commission-calc';
 
 const scheme = {
-  id: 's1', validFrom: '2026-12', validTo: null, billingThreshold: 20000,
+  id: 's1', validFrom: '2026-12', validTo: null, billingThreshold: 20000, monthlyCap: 50000,
   tiers: [{ planKey: 'BASE', minAmount: 0, maxAmount: null, ratePercent: 3, minFee: 0, maxFee: 12000, priority: 0 }],
 };
 
 function crear(authoriza: { getActiveCommissionScheme: jest.Mock }) {
   const prisma: any = {
     commissionRule: {
+      findFirst: jest.fn(async () => ({ monthlyCap: 40000 })),
       findMany: jest.fn(async () => [
         { planKey: 'BASE', minAmount: 0, maxAmount: null, ratePercent: 2, minFee: 0, maxFee: 10000, priority: 0, active: true },
       ]),
@@ -28,6 +29,8 @@ describe('CommissionSchemeSource', () => {
 
     expect(await source.commissionFor(150000, now)).toEqual({ ratePercent: 3, commissionAmount: 4500 });
     expect(await source.billingThreshold(now)).toBe(20000);
+    expect(await source.monthlyCap(now)).toBe(50000);
+    expect(prisma.commissionRule.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ monthlyCap: 50000 })] });
     expect(authoriza.getActiveCommissionScheme).toHaveBeenCalledTimes(1); // caché
     expect(authoriza.getActiveCommissionScheme).toHaveBeenCalledWith('MAGENTA', now);
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -46,5 +49,6 @@ describe('CommissionSchemeSource', () => {
     const now = periodKey(new Date());
     expect(await source.commissionFor(150000, now)).toEqual({ ratePercent: 2, commissionAmount: 3000 });
     expect(await source.billingThreshold(now)).toBe(DEFAULT_BILLING_THRESHOLD);
+    expect(await source.monthlyCap(now)).toBe(40000);
   });
 });
