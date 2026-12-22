@@ -7,7 +7,7 @@ import { CommissionSchemeSource } from '../commissions/commission-scheme.source'
 import { periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
 import { assertSameOwner } from '../common/offline';
-import { assertOwner, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
+import { UNASSIGNED, assertOwner, doneBy, isUnassigned, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
 import { PAY_SELECT, payAmount, recordPay } from '../technician-pay/pay-rules';
 import { Subject } from 'rxjs';
 import { withTimeOf } from '../maintenance-plans/plan-schedule';
@@ -43,10 +43,14 @@ export class WorkOrdersService {
     private readonly schemes: CommissionSchemeSource,
   ) {}
 
-  /** Las propias y las que le asignó su empresa: una sola agenda. */
+  /**
+   * Las propias y las que le asignó su empresa: una sola agenda. Con `assignee`,
+   * la empresa ve solo las suyas de un técnico, o las que nadie tiene.
+   */
   async list(technicianId: string, query: ListWorkOrdersQuery) {
-    const where: Prisma.WorkOrderWhereInput = visibleTo(technicianId);
-    if (query.status) where.status = query.status;
+    const where: Prisma.WorkOrderWhereInput = query.assignee ? doneBy(technicianId, query.assignee) : visibleTo(technicianId);
+    // AND: el filtro de sin asignar ya trae su propio estado.
+    if (query.status) where.AND = { status: query.status };
     if (query.clientId) where.clientId = query.clientId;
     if (query.equipmentId) where.equipmentId = query.equipmentId;
     const agenda = Boolean(query.from || query.to);
@@ -58,8 +62,12 @@ export class WorkOrdersService {
     }
     const list = await this.prisma.workOrder.findMany({
       where,
-      orderBy: agenda ? { scheduledAt: 'asc' } : { createdAt: 'desc' },
-      take: query.take ?? 50,
+      orderBy: agenda ? { scheduledAt: 'asc' }
+        // Sin asignar: primero lo que está más cerca.
+        : query.assignee === UNASSIGNED ? [{ scheduledAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }]
+          : { createdAt: 'desc' },
+      // La agenda trae el rango completo: un mes de una empresa pasa de 50.
+      take: query.take ?? (agenda ? 500 : 50),
       skip: query.skip ?? 0,
       include: {
         client: { select: { id: true, name: true, phone: true } },
@@ -126,6 +134,7 @@ export class WorkOrdersService {
       where: { id, ...visibleTo(technicianId) },
       include: {
         equipment: { include: { type: true } },
+        technician: { select: { teamName: true } },
         // Fotos ligadas a ítems del checklist (para los ítems "photo" obligatorios)
         evidence: { where: { checklistKey: { not: null } }, select: { checklistKey: true } },
       },
@@ -334,7 +343,21 @@ export class WorkOrdersService {
       data,
     });
     if (count === 0) throw new ConflictException('La OT cambió de estado mientras tanto; vuelva a cargarla');
+    if (to === 'IN_PROGRESS') await this.takeIfUnassigned(this.prisma, wo, technicianId);
     return this.get(technicianId, id);
+  }
+
+  /** La empresa inicia o termina una orden que nadie tenía: queda a su nombre. */
+  private async takeIfUnassigned(
+    tx: Prisma.TransactionClient,
+    wo: { id: string; technicianId: string; assignedTechnicianId: string | null; source: string; technician?: { teamName: string | null } | null },
+    technicianId: string,
+  ) {
+    if (!wo.technician?.teamName || wo.assignedTechnicianId || wo.source !== 'DIRECT' || roleIn(wo, technicianId) !== 'OWNER') return;
+    await tx.workOrder.updateMany({
+      where: { id: wo.id, technicianId, assignedTechnicianId: null },
+      data: { assignedTechnicianId: technicianId },
+    });
   }
 
   /**
@@ -386,6 +409,7 @@ export class WorkOrdersService {
         },
       });
       if (count === 0) return false;
+      await this.takeIfUnassigned(tx, wo, technicianId);
       await recordPay(tx, id);
 
       if (commission && commission.commissionAmount > 0) {
@@ -503,7 +527,7 @@ export class WorkOrdersService {
   /** OT cerradas en el mes (hora de Colombia): ingresos, costos, comisión y utilidad. */
   async summary(technicianId: string, period: string) {
     const { from, to } = periodBounds(period);
-    const [completed, open] = await Promise.all([
+    const [completed, open, unassigned] = await Promise.all([
       this.prisma.workOrder.findMany({
         where: { technicianId, status: 'COMPLETED', completedAt: { gte: from, lt: to } },
         select: {
@@ -516,6 +540,7 @@ export class WorkOrdersService {
       this.prisma.workOrder.count({
         where: { technicianId, status: { in: ['SCHEDULED', 'IN_PROGRESS', 'ON_HOLD'] } },
       }),
+      this.prisma.workOrder.count({ where: { ...doneBy(technicianId, UNASSIGNED), technician: { teamName: { not: null } } } }),
     ]);
 
     const totals = completed
@@ -540,6 +565,8 @@ export class WorkOrdersService {
       period,
       completedCount: completed.length,
       openCount: open,
+      // Solo las empresas: órdenes abiertas que nadie tiene.
+      unassignedCount: unassigned,
       revenue: round(totals.revenue),
       costs: round(totals.costs),
       commission: round(totals.commission),
@@ -550,8 +577,9 @@ export class WorkOrdersService {
 }
 
 /** Papel de quien consulta y nombre de la empresa, para mostrarlos en la orden. */
-function withTeam<T extends { technicianId: string; technician?: { teamName: string | null; phone: string | null } | null }>(wo: T, technicianId: string) {
+function withTeam<T extends { technicianId: string; assignedTechnicianId: string | null; source: string; status: string; technician?: { teamName: string | null; phone: string | null } | null }>(wo: T, technicianId: string) {
   const { technician, ...rest } = wo;
   const role = roleIn(wo, technicianId);
-  return { ...rest, role, company: role === 'ASSIGNEE' ? { name: technician?.teamName ?? null, phone: technician?.phone ?? null } : null };
+  const unassigned = role === 'OWNER' && !!technician?.teamName && isUnassigned(wo);
+  return { ...rest, role, unassigned, company: role === 'ASSIGNEE' ? { name: technician?.teamName ?? null, phone: technician?.phone ?? null } : null };
 }

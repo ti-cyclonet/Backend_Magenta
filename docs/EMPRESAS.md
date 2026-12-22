@@ -1,6 +1,6 @@
 # Empresas: varios técnicos en Magenta
 
-> Aprobada el 21 de diciembre de 2026. **Etapas 1 y 2 construidas**; la 3 y la 4, pendientes.
+> Aprobada el 21 de diciembre de 2026. **Etapas 1, 2 y 3 construidas**; la 4, pendiente.
 
 ## Para quién
 
@@ -41,6 +41,7 @@ Los permisos se aplican en el servidor: lo que el técnico no puede ver no sale 
 - **Al aceptar**, el técnico ve qué podrá ver la empresa. Entrar no le muestra ningún cliente: solo verá los de las órdenes que le asignen.
 - **Retiro:** lo puede hacer la empresa o el técnico. Las órdenes terminadas conservan su nombre. Las programadas vuelven a quedar sin asignar. Si tiene una en curso o en pausa, la empresa la reasigna o la termina antes.
 - **Reasignar:** el técnico anterior deja de verla. Lo que tenga guardado sin señal se rechaza al sincronizar, con un aviso claro.
+- **Sin asignar:** una orden abierta de la empresa que no tiene técnico. Si la hace el dueño, queda asignada a él mismo («La hago yo»), también cuando la inicia o la termina sin haberla asignado. Las de Shotra siempre son del dueño.
 - **Informe al cliente:** muestra el nombre de la empresa y el del técnico que hizo el trabajo.
 - **Impago:** si a la empresa le suspenden el acceso, sus técnicos terminan las órdenes que ya tienen, y la empresa no puede asignar más. Si el suspendido es el técnico por su comisión propia, pierde el acceso a Magenta, incluidas las órdenes de la empresa.
 
@@ -56,7 +57,7 @@ Los permisos se aplican en el servidor: lo que el técnico no puede ver no sale 
 
 1. **Equipo de trabajo:** activar la empresa, invitar, aceptar, ver y retirar técnicos.
 2. **Asignación:** asignar y reasignar, agenda única del técnico, permisos y trabajo sin señal. Se publica junto con la 1, que sola no sirve de mucho.
-3. **Control:** agenda e indicadores por técnico, y órdenes sin asignar.
+3. **Control:** agenda e indicadores por técnico, y órdenes sin asignar. Los filtros solo recorren órdenes de la empresa: no muestran los clientes propios del técnico.
 4. **Mapa** de las órdenes del día. Usa la ubicación de cada orden, **no la del técnico**: seguir a una persona exige su autorización y se decidiría aparte.
 
 ## Pago a los técnicos

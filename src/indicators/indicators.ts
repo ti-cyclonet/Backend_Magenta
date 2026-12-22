@@ -25,6 +25,18 @@ export interface IndicatorOrder {
   equipmentId: string | null;
   equipmentName: string | null;
   clientRating: number | null;
+  /** Quién la hizo: el técnico asignado o, si no hay, el dueño. */
+  executorId?: string;
+}
+
+/** Una persona del equipo, para comparar. */
+export interface TeamPerson {
+  id: string;
+  name: string;
+  /** Es la dueña de la cuenta. */
+  self: boolean;
+  /** Sigue en el equipo. */
+  active: boolean;
 }
 
 const bogotaDay = (d: Date) => new Date(d.getTime() - OFFSET_MS).toISOString().slice(0, 10);
@@ -44,6 +56,45 @@ export function lastPeriods(count: number, now = new Date()): string[] {
 export function windowStart(count: number, now = new Date()): Date {
   const [y, m] = lastPeriods(count, now)[0].split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1) + OFFSET_MS);
+}
+
+/**
+ * Empresa: lo mismo por cada persona, en los meses de la ventana. De más a
+ * menos órdenes terminadas; quien ya no está solo sale si terminó alguna.
+ */
+export function computeTeam(orders: IndicatorOrder[], people: TeamPerson[], opts: { months: number; now?: Date }) {
+  const from = windowStart(opts.months, opts.now).getTime();
+  const rows = new Map(people.map((p) => [p.id, {
+    ...p, completed: 0, revenue: 0, pay: 0, profit: 0, scheduled: 0, onTime: 0, ratingSum: 0, ratings: 0,
+  }]));
+  for (const o of orders) {
+    const r = o.executorId ? rows.get(o.executorId) : undefined;
+    if (!r || o.completedAt.getTime() < from) continue;
+    const money = profitOf({ chargedAmount: o.chargedAmount, costs: o.costs, commissionAmount: o.commissionAmount, technicianPay: o.technicianPay });
+    r.completed++;
+    r.revenue += money.revenue;
+    r.pay += money.technicianPay;
+    r.profit += money.profit;
+    if (o.scheduledAt) {
+      r.scheduled++;
+      if (bogotaDay(o.completedAt) <= bogotaDay(o.scheduledAt)) r.onTime++;
+    }
+    if (o.clientRating !== null) {
+      r.ratings++;
+      r.ratingSum += o.clientRating;
+    }
+  }
+  return [...rows.values()]
+    .filter((r) => r.active || r.completed)
+    .sort((a, b) => b.completed - a.completed || a.name.localeCompare(b.name, 'es'))
+    .map(({ scheduled, onTime, ratingSum, ratings, ...r }) => ({
+      ...r,
+      revenue: round(r.revenue),
+      pay: round(r.pay),
+      profit: round(r.profit),
+      onTimeRate: scheduled ? Math.round((onTime / scheduled) * 100) : null,
+      rating: ratings ? Math.round((ratingSum / ratings) * 10) / 10 : null,
+    }));
 }
 
 export function computeIndicators(orders: IndicatorOrder[], opts: { months: number; now?: Date }) {
