@@ -39,10 +39,10 @@ export class CreateWorkOrderDto {
   address?: string;
 
   @IsOptional() @IsLatitude()
-  latitude?: number;
+  latitude?: number | null;
 
   @IsOptional() @IsLongitude()
-  longitude?: number;
+  longitude?: number | null;
 
   /** Empresa: técnico de su equipo que la hará. */
   @IsOptional() @IsUUID()

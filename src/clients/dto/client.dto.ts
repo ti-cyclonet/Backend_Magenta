@@ -28,10 +28,10 @@ export class CreateClientDto {
   city?: string;
 
   @IsOptional() @IsLatitude()
-  latitude?: number;
+  latitude?: number | null;
 
   @IsOptional() @IsLongitude()
-  longitude?: number;
+  longitude?: number | null;
 
   @IsOptional() @IsString() @MaxLength(2000)
   notes?: string;

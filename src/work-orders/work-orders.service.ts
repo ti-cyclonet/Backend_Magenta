@@ -6,6 +6,7 @@ import { EquipmentService } from '../equipment/equipment.service';
 import { CommissionSchemeSource } from '../commissions/commission-scheme.source';
 import { applyMonthlyCap, periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
+import { Point, editedPoint, pointOf, sameAddress } from '../common/location';
 import { assertSameOwner } from '../common/offline';
 import { UNASSIGNED, assertOwner, doneBy, isUnassigned, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
 import { PAY_SELECT, payAmount, recordPay } from '../technician-pay/pay-rules';
@@ -73,7 +74,7 @@ export class WorkOrdersService {
       take: query.take ?? (agenda ? 500 : 50),
       skip: query.skip ?? 0,
       include: {
-        client: { select: { id: true, name: true, phone: true } },
+        client: { select: { id: true, name: true, phone: true, address: true } },
         equipment: { select: { id: true, name: true } },
         ...TEAM_INCLUDE,
       },
@@ -157,9 +158,8 @@ export class WorkOrdersService {
       if (equipment.clientId !== client.id) throw new BadRequestException('El equipo no es de ese cliente');
     }
 
-    const hasCoords = dto.latitude != null && dto.longitude != null;
     try {
-      return await this.createWithCode(technicianId, dto, client, hasCoords);
+      return await this.createWithCode(technicianId, dto, client);
     } catch (err) {
       // El mismo id llegó dos veces a la vez (reenvío sin conexión): se
       // revierte el consecutivo y se devuelve la OT que quedó.
@@ -175,7 +175,6 @@ export class WorkOrdersService {
     technicianId: string,
     dto: CreateWorkOrderDto,
     client: { id: string; address: string | null; latitude: number | null; longitude: number | null },
-    hasCoords: boolean,
     extra: Partial<Prisma.WorkOrderUncheckedCreateInput> = {},
   ) {
     return this.prisma.$transaction(async (tx) => {
@@ -199,8 +198,7 @@ export class WorkOrdersService {
           scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : undefined,
           durationMinutes: dto.durationMinutes,
           address: dto.address ?? client.address,
-          latitude: hasCoords ? dto.latitude : client.latitude,
-          longitude: hasCoords ? dto.longitude : client.longitude,
+          ...orderPoint(dto, client),
           assignedTechnicianId: dto.assignedTechnicianId,
           agreedAmount: dto.agreedAmount,
           ...extra,
@@ -236,7 +234,6 @@ export class WorkOrdersService {
           assignedTechnicianId: plan.assignedTechnicianId ?? undefined,
         },
         equipment.client,
-        false,
         { maintenancePlanId: plan.planId, planDueAt: plan.dueAt },
       );
       return true;
@@ -262,9 +259,8 @@ export class WorkOrdersService {
   ) {
     const found = await this.prisma.workOrder.findUnique({ where: { shotraContractId: shotra.contractId } });
     if (found) return { workOrder: found, created: false };
-    const hasCoords = dto.latitude != null && dto.longitude != null;
     try {
-      const workOrder = await this.createWithCode(technicianId, dto, client, hasCoords, {
+      const workOrder = await this.createWithCode(technicianId, dto, client, {
         source: 'SHOTRA',
         shotraContractId: shotra.contractId,
         shotraContractCode: shotra.code,
@@ -284,11 +280,11 @@ export class WorkOrdersService {
   async update(technicianId: string, id: string, dto: UpdateWorkOrderDto) {
     const wo = await this.own(technicianId, id);
     if (isClosed(wo.status)) throw new ConflictException('La OT ya está cerrada y no se puede cambiar');
-    const { scheduledAt, checklist, ...rest } = dto;
+    const { scheduledAt, checklist, latitude, longitude, ...rest } = dto;
     if (roleIn(wo, technicianId) === 'ASSIGNEE') {
       // El técnico asignado guarda su avance; lo demás lo decide la empresa.
       const { findings, recommendations, ...others } = rest;
-      if (scheduledAt !== undefined || Object.values(others).some((v) => v !== undefined)) {
+      if (scheduledAt !== undefined || [...Object.values(others), latitude, longitude].some((v) => v !== undefined)) {
         assertOwner(wo, technicianId, 'cambiar los datos de la orden');
       }
     }
@@ -297,6 +293,7 @@ export class WorkOrdersService {
       where: { id, ...visibleTo(technicianId), status: wo.status },
       data: {
         ...rest,
+        ...editedPoint(dto, wo.address),
         ...(scheduledAt === undefined ? {} : { scheduledAt: scheduledAt ? new Date(scheduledAt) : null }),
         ...(checklist ? { checklist: { ...asObject(wo.checklist), ...checklist } as Prisma.InputJsonValue } : {}),
       },
@@ -617,4 +614,10 @@ function withTeam<T extends { technicianId: string; assignedTechnicianId: string
   const role = roleIn(wo, technicianId);
   const unassigned = role === 'OWNER' && !!technician?.teamName && isUnassigned(wo);
   return { ...rest, role, unassigned, company: role === 'ASSIGNEE' ? { name: technician?.teamName ?? null, phone: technician?.phone ?? null } : null };
+}
+
+/** El punto de la orden: el que se marcó; si va a la dirección del cliente, el de él; si va a otra, ninguno. */
+function orderPoint(dto: { address?: string; latitude?: number | null; longitude?: number | null }, client: Point & { address: string | null }): Point {
+  const own = pointOf(dto);
+  return own.latitude == null && (!dto.address || sameAddress(dto.address, client.address)) ? pointOf(client) : own;
 }
