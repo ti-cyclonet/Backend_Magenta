@@ -8,6 +8,7 @@ import { periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
 import { assertSameOwner } from '../common/offline';
 import { assertOwner, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
+import { PAY_SELECT, payAmount, recordPay } from '../technician-pay/pay-rules';
 import { Subject } from 'rxjs';
 import { withTimeOf } from '../maintenance-plans/plan-schedule';
 import {
@@ -83,12 +84,18 @@ export class WorkOrdersService {
         costs: { orderBy: { createdAt: 'asc' } },
         evidence: { orderBy: { createdAt: 'asc' } },
         commissionCharge: true,
+        technicianPay: { select: { ...PAY_SELECT, settlement: { select: { status: true } } } },
         // La cuenta de cobro vigente (las anuladas no).
         collectionAccounts: { where: { status: { not: 'VOIDED' } }, take: 1 },
         ...TEAM_INCLUDE,
       },
     });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');
+    // El técnico ve cuánto le pagan por la orden, no de dónde sale.
+    const technicianPay = wo.technicianPay && {
+      amount: payAmount(wo.technicianPay, wo.chargedAmount, wo.costs),
+      status: wo.technicianPay.settlement?.status === 'PAID' ? 'PAID' : wo.technicianPay.settlement ? 'SETTLED' : 'PENDING',
+    };
     if (roleIn(wo, technicianId) === 'ASSIGNEE') {
       const { id: clientId, name, phone, address, city, latitude, longitude } = wo.client;
       return {
@@ -96,16 +103,19 @@ export class WorkOrdersService {
         client: { id: clientId, name, phone, address, city, latitude, longitude },
         costs: wo.costs.filter((c) => c.addedById === technicianId),
         commissionCharge: null,
+        technicianPay,
         collectionAccounts: [],
         totals: null,
       };
     }
     return {
       ...withTeam(wo, technicianId),
+      technicianPay,
       totals: profitOf({
         chargedAmount: wo.chargedAmount,
         costs: wo.costs,
         commissionAmount: wo.commissionCharge?.commissionAmount ?? null,
+        technicianPay: wo.technicianPay,
       }),
     };
   }
@@ -376,6 +386,7 @@ export class WorkOrdersService {
         },
       });
       if (count === 0) return false;
+      await recordPay(tx, id);
 
       if (commission && commission.commissionAmount > 0) {
         await tx.commissionCharge.create({
@@ -499,6 +510,7 @@ export class WorkOrdersService {
           chargedAmount: true,
           costs: { select: { total: true } },
           commissionCharge: { select: { commissionAmount: true } },
+          technicianPay: { select: PAY_SELECT },
         },
       }),
       this.prisma.workOrder.count({
@@ -511,15 +523,17 @@ export class WorkOrdersService {
         chargedAmount: wo.chargedAmount,
         costs: wo.costs,
         commissionAmount: wo.commissionCharge?.commissionAmount ?? null,
+        technicianPay: wo.technicianPay,
       }))
       .reduce(
         (acc, t) => ({
           revenue: acc.revenue + t.revenue,
           costs: acc.costs + t.costs,
           commission: acc.commission + t.commission,
+          technicianPay: acc.technicianPay + t.technicianPay,
           profit: acc.profit + t.profit,
         }),
-        { revenue: 0, costs: 0, commission: 0, profit: 0 },
+        { revenue: 0, costs: 0, commission: 0, technicianPay: 0, profit: 0 },
       );
     const round = (v: number) => Math.round(v * 100) / 100;
     return {
@@ -529,6 +543,7 @@ export class WorkOrdersService {
       revenue: round(totals.revenue),
       costs: round(totals.costs),
       commission: round(totals.commission),
+      technicianPay: round(totals.technicianPay),
       profit: round(totals.profit),
     };
   }

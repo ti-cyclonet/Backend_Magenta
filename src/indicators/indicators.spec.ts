@@ -20,9 +20,9 @@ describe('computeIndicators', () => {
       order({ completedAt: new Date('2026-11-05T15:00:00Z'), chargedAmount: 50000, commissionAmount: 1000 }),
     ], { months: 3, now: NOW });
     expect(r.months).toEqual([
-      { period: '2026-10', completed: 0, revenue: 0, costs: 0, commission: 0, profit: 0 },
-      { period: '2026-11', completed: 1, revenue: 50000, costs: 0, commission: 1000, profit: 49000 },
-      { period: '2026-12', completed: 1, revenue: 100000, costs: 30000, commission: 2000, profit: 68000 },
+      { period: '2026-10', completed: 0, revenue: 0, costs: 0, commission: 0, technicianPay: 0, profit: 0 },
+      { period: '2026-11', completed: 1, revenue: 50000, costs: 0, commission: 1000, technicianPay: 0, profit: 49000 },
+      { period: '2026-12', completed: 1, revenue: 100000, costs: 30000, commission: 2000, technicianPay: 0, profit: 68000 },
     ]);
     expect(r.totals).toEqual({ completed: 2, revenue: 150000, profit: 117000 });
   });

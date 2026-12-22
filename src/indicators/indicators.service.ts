@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PAY_SELECT } from '../technician-pay/pay-rules';
 import { REPEAT_WINDOW_DAYS, computeIndicators, windowStart } from './indicators';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -17,6 +18,7 @@ export class IndicatorsService {
           id: true, kind: true, createdAt: true, scheduledAt: true, startedAt: true, completedAt: true, chargedAmount: true, clientRating: true,
           costs: { select: { total: true } },
           commissionCharge: { select: { commissionAmount: true } },
+          technicianPay: { select: PAY_SELECT },
           client: { select: { id: true, name: true } },
           equipment: { select: { id: true, name: true } },
         },
@@ -38,6 +40,7 @@ export class IndicatorsService {
         chargedAmount: o.chargedAmount,
         costs: o.costs,
         commissionAmount: o.commissionCharge?.commissionAmount ?? null,
+        technicianPay: o.technicianPay,
         clientId: o.client.id,
         clientName: o.client.name,
         equipmentId: o.equipment?.id ?? null,

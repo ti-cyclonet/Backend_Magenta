@@ -15,61 +15,72 @@ datasource db {
 
 // ─── Técnico (extiende al usuario de Authoriza) ────────────────────────────────
 model Technician {
-  id              String   @id @default(uuid())
-  authorizaUserId String   @unique // id del usuario en Authoriza (sub del JWT)
+  id              String @id @default(uuid())
+  authorizaUserId String @unique // id del usuario en Authoriza (sub del JWT)
 
   // Número de cuenta: va en todos los códigos que genera Magenta para el
   // técnico (MGT-001-00001). Se asigna al crearlo y no cambia. Las órdenes de
   // una empresa llevan el número de la empresa, no el de cada técnico.
-  accountNumber   Int      @unique @default(autoincrement())
+  accountNumber Int     @unique @default(autoincrement())
   // Último consecutivo de OT de esta cuenta (se incrementa de forma atómica).
-  workOrderSeq    Int      @default(0)
-  email           String   @unique
-  displayName     String
-  phone           String?
-  city            String?
+  workOrderSeq  Int     @default(0)
+  email         String  @unique
+  displayName   String
+  phone         String?
+  city          String?
 
   // Vínculo con Shotra: el mismo usuario de Authoriza como ofertante allá.
-  shotraLinked    Boolean  @default(false)
+  shotraLinked Boolean @default(false)
 
   // Contrato de comisiones de Magenta en Authoriza (se crea perezosamente
   // al superar el umbral de facturación, igual que en Shotra).
   authorizaCommissionContractId String?
 
-  clients         Client[]
-  equipment       Equipment[]
-  equipmentTypes  EquipmentType[]
-  workOrders      WorkOrder[]
+  clients           Client[]
+  equipment         Equipment[]
+  equipmentTypes    EquipmentType[]
+  workOrders        WorkOrder[]
   commissionCharges CommissionCharge[]
-  costPresets     CostPreset[]
-  maintenancePlans MaintenancePlan[]
+  costPresets       CostPreset[]
+  maintenancePlans  MaintenancePlan[]
 
   // Datos para las cuentas de cobro a sus clientes. Se copian en cada cuenta
   // al emitirla: cambiarlos aquí no cambia las que ya envió.
-  legalName         String?  // nombre completo o razón social
-  documentType      String?  // CC, CE, NIT, PAS, PPT
-  documentNumber    String?
-  billingAddress    String?
-  paymentInfo       String?  // a dónde le pagan: "Nequi 310…", "Bancolombia ahorros…"
-  notVatResponsible Boolean  @default(false) // lo declara el técnico; pone la nota en la cuenta
+  legalName          String? // nombre completo o razón social
+  documentType       String? // CC, CE, NIT, PAS, PPT
+  documentNumber     String?
+  billingAddress     String?
+  paymentInfo        String? // a dónde le pagan: "Nequi 310…", "Bancolombia ahorros…"
+  notVatResponsible  Boolean             @default(false) // lo declara el técnico; pone la nota en la cuenta
   // Firma del técnico para sus cuentas de cobro. Cada firma nueva es otro
   // archivo: las cuentas ya emitidas conservan la suya.
-  signatureUrl      String?
-  signaturePublicId String?
+  signatureUrl       String?
+  signaturePublicId  String?
   // Último consecutivo de cuenta de cobro (el técnico puede continuar el que ya lleva).
-  collectionSeq     Int      @default(0)
+  collectionSeq      Int                 @default(0)
   collectionAccounts CollectionAccount[]
 
   // Empresa: con nombre, la cuenta tiene equipo de trabajo y asigna órdenes a
   // sus técnicos. Sin nombre (null), es un técnico independiente.
-  teamName          String?
-  teamMembers       TeamMember[]     @relation("company")
-  memberships       TeamMember[]     @relation("member")
-  teamInvitations   TeamInvitation[]
-  assignedOrders    WorkOrder[]      @relation("assigned")
+  teamName        String?
+  teamMembers     TeamMember[]     @relation("company")
+  memberships     TeamMember[]     @relation("member")
+  teamInvitations TeamInvitation[]
+  assignedOrders  WorkOrder[]      @relation("assigned")
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  // Empresa: tarifa general con la que les paga a sus técnicos, y último
+  // consecutivo de liquidación.
+  payRateType           PayRateType?
+  payRateBase           PayBase                @default(CHARGED)
+  payRateValue          Float?
+  settlementSeq         Int                    @default(0)
+  companyPays           TechnicianPay[]        @relation("payCompany")
+  technicianPays        TechnicianPay[]        @relation("payTechnician")
+  companySettlements    TechnicianSettlement[] @relation("settlementCompany")
+  technicianSettlements TechnicianSettlement[] @relation("settlementTechnician")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("technicians")
 }
@@ -78,20 +89,25 @@ model Technician {
 /// Técnico que trabaja para una empresa, con su propia cuenta. Si se retira y
 /// vuelve, es la misma fila.
 model TeamMember {
-  id                 String   @id @default(uuid())
+  id                 String     @id @default(uuid())
   companyId          String
   company            Technician @relation("company", fields: [companyId], references: [id])
   technicianId       String
   technician         Technician @relation("member", fields: [technicianId], references: [id])
   // Igual a technicianId mientras esté activo: una sola empresa a la vez.
-  activeTechnicianId String?  @unique
+  activeTechnicianId String?    @unique
 
-  status             TeamMemberStatus @default(ACTIVE)
-  joinedAt           DateTime @default(now())
-  removedAt          DateTime?
+  status    TeamMemberStatus @default(ACTIVE)
+  joinedAt  DateTime         @default(now())
+  removedAt DateTime?
 
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  // Tarifa propia de este técnico. null = la general de la empresa.
+  payRateType  PayRateType?
+  payRateBase  PayBase      @default(CHARGED)
+  payRateValue Float?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([companyId, technicianId])
   @@map("team_members")
@@ -104,18 +120,18 @@ enum TeamMemberStatus {
 
 /// Enlace para entrar al equipo: un solo uso, vence a los 7 días.
 model TeamInvitation {
-  id         String   @id @default(uuid())
-  companyId  String
-  company    Technician @relation(fields: [companyId], references: [id])
+  id        String     @id @default(uuid())
+  companyId String
+  company   Technician @relation(fields: [companyId], references: [id])
 
-  token      String   @unique
-  note       String?  // a quién se la mandó
-  expiresAt  DateTime
-  usedAt     DateTime?
-  usedById   String?
-  revokedAt  DateTime?
+  token     String    @unique
+  note      String? // a quién se la mandó
+  expiresAt DateTime
+  usedAt    DateTime?
+  usedById  String?
+  revokedAt DateTime?
 
-  createdAt  DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([companyId])
   @@map("team_invitations")
@@ -123,32 +139,32 @@ model TeamInvitation {
 
 // ─── Clientes del técnico ──────────────────────────────────────────────────────
 model Client {
-  id             String   @id @default(uuid())
-  technicianId   String
-  technician     Technician @relation(fields: [technicianId], references: [id])
+  id           String     @id @default(uuid())
+  technicianId String
+  technician   Technician @relation(fields: [technicianId], references: [id])
 
-  name           String
-  documentId     String?  // cédula o NIT
-  phone          String?
-  email          String?
-  address        String?
-  city           String?
-  latitude       Float?
-  longitude      Float?
-  notes          String?
+  name       String
+  documentId String? // cédula o NIT
+  phone      String?
+  email      String?
+  address    String?
+  city       String?
+  latitude   Float?
+  longitude  Float?
+  notes      String?
 
   // Cliente que llegó por Shotra: id del solicitante allá (usuario de Authoriza).
   shotraRequesterId String?
 
-  equipment      Equipment[]
-  workOrders     WorkOrder[]
+  equipment  Equipment[]
+  workOrders WorkOrder[]
 
-  archivedAt     DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
-  @@index([technicianId])
   @@unique([technicianId, shotraRequesterId])
+  @@index([technicianId])
   @@map("clients")
 }
 
@@ -156,23 +172,23 @@ model Client {
 // Un solo motor para cualquier insumo (aire, ascensor, bomba, vehículo...).
 // technicianId null = tipo global sembrado por CycloNet; con valor = tipo propio.
 model EquipmentType {
-  id            String   @id @default(uuid())
-  technicianId  String?
-  technician    Technician? @relation(fields: [technicianId], references: [id])
+  id           String      @id @default(uuid())
+  technicianId String?
+  technician   Technician? @relation(fields: [technicianId], references: [id])
 
-  key           String   // 'aire-acondicionado', 'ascensor'...
-  name          String
-  icon          String?  // nombre de Bootstrap Icon
+  key  String // 'aire-acondicionado', 'ascensor'...
+  name String
+  icon String? // nombre de Bootstrap Icon
 
   // [{ key, label, type: 'text'|'number'|'select'|'date', options?, unit? }]
-  fields        Json     @default("[]")
+  fields    Json @default("[]")
   // [{ key, label, type: 'check'|'number'|'text'|'photo', required? }]
-  checklist     Json     @default("[]")
+  checklist Json @default("[]")
 
-  equipment     Equipment[]
+  equipment Equipment[]
 
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([technicianId, key])
   @@map("equipment_types")
@@ -180,32 +196,32 @@ model EquipmentType {
 
 // ─── Equipo (hoja de vida) ─────────────────────────────────────────────────────
 model Equipment {
-  id             String   @id @default(uuid())
-  technicianId   String
-  technician     Technician @relation(fields: [technicianId], references: [id])
-  clientId       String
-  client         Client   @relation(fields: [clientId], references: [id])
-  typeId         String
-  type           EquipmentType @relation(fields: [typeId], references: [id])
+  id           String        @id @default(uuid())
+  technicianId String
+  technician   Technician    @relation(fields: [technicianId], references: [id])
+  clientId     String
+  client       Client        @relation(fields: [clientId], references: [id])
+  typeId       String
+  type         EquipmentType @relation(fields: [typeId], references: [id])
 
-  name           String   // "Aire sala principal"
-  brand          String?
-  model          String?
-  serial         String?
-  location       String?  // dónde está dentro del sitio del cliente
-  attributes     Json     @default("{}") // valores de EquipmentType.fields
+  name       String // "Aire sala principal"
+  brand      String?
+  model      String?
+  serial     String?
+  location   String? // dónde está dentro del sitio del cliente
+  attributes Json    @default("{}") // valores de EquipmentType.fields
 
-  installedAt        DateTime?
-  lastMaintenanceAt  DateTime?
-  nextMaintenanceAt  DateTime?
-  status         EquipmentStatus @default(OPERATIVE)
+  installedAt       DateTime?
+  lastMaintenanceAt DateTime?
+  nextMaintenanceAt DateTime?
+  status            EquipmentStatus @default(OPERATIVE)
 
-  workOrders     WorkOrder[]
+  workOrders      WorkOrder[]
   maintenancePlan MaintenancePlan?
 
-  archivedAt     DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([technicianId])
   @@index([clientId])
@@ -221,25 +237,25 @@ enum EquipmentStatus {
 
 // ─── Orden de trabajo (OT) ─────────────────────────────────────────────────────
 model WorkOrder {
-  id             String   @id @default(uuid())
-  code           String   @unique // MGT-<cuenta>-<consecutivo>: MGT-001-00001
-  technicianId   String
-  technician     Technician @relation(fields: [technicianId], references: [id])
-  clientId       String
-  client         Client   @relation(fields: [clientId], references: [id])
-  equipmentId    String?
-  equipment      Equipment? @relation(fields: [equipmentId], references: [id])
+  id           String     @id @default(uuid())
+  code         String     @unique // MGT-<cuenta>-<consecutivo>: MGT-001-00001
+  technicianId String
+  technician   Technician @relation(fields: [technicianId], references: [id])
+  clientId     String
+  client       Client     @relation(fields: [clientId], references: [id])
+  equipmentId  String?
+  equipment    Equipment? @relation(fields: [equipmentId], references: [id])
 
   // Técnico de la empresa que la hace. null = la hace el dueño (o sin asignar).
   assignedTechnicianId String?
   assignedTechnician   Technician? @relation("assigned", fields: [assignedTechnicianId], references: [id])
 
-  kind           WorkOrderKind   @default(CORRECTIVE)
-  source         WorkOrderSource @default(DIRECT)
+  kind   WorkOrderKind   @default(CORRECTIVE)
+  source WorkOrderSource @default(DIRECT)
 
   // Origen Shotra: Shotra es dueño del contrato y de su comisión de
   // intermediación; Magenta es dueño de la ejecución de la OT.
-  shotraContractId   String? @unique
+  shotraContractId   String?   @unique
   shotraContractCode String? // SHO-00001
   // Precio acordado en Shotra: es el valor cobrado de la OT (base de la comisión).
   shotraAgreedPrice  Float?
@@ -248,36 +264,36 @@ model WorkOrder {
   shotraDeliveredAt  DateTime?
   shotraSyncError    String?
 
-  title          String
-  description    String?
+  title       String
+  description String?
 
   // Agenda
-  scheduledAt    DateTime?
+  scheduledAt     DateTime?
   durationMinutes Int?
-  address        String?
-  latitude       Float?
-  longitude      Float?
+  address         String?
+  latitude        Float?
+  longitude       Float?
 
-  status         WorkOrderStatus @default(SCHEDULED)
-  startedAt      DateTime?
-  completedAt    DateTime?
-  cancelledAt    DateTime?
-  cancelReason   String?
+  status       WorkOrderStatus @default(SCHEDULED)
+  startedAt    DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
 
   // Respuestas al checklist del tipo de equipo: { [key]: valor }
-  checklist      Json     @default("{}")
-  findings       String?  // diagnóstico / observaciones
+  checklist       Json    @default("{}")
+  findings        String? // diagnóstico / observaciones
   recommendations String?
 
   // Firma del cliente al cerrar
-  signedByName   String?
-  signatureUrl   String?
+  signedByName String?
+  signatureUrl String?
 
   // Valor cobrado al cliente: base de la comisión de Magenta.
-  chargedAmount  Float?
+  chargedAmount Float?
   // Valor que fija la empresa al crearla: el técnico asignado no lo cambia.
-  agreedAmount   Float?
-  currency       String   @default("COP")
+  agreedAmount  Float?
+  currency      String @default("COP")
 
   // Informe para el cliente por enlace, sin cuenta: token aleatorio de 256 bits
   // (base64url). Vence a los 90 días; el técnico lo puede desactivar. El informe
@@ -295,19 +311,20 @@ model WorkOrder {
   maintenancePlan   MaintenancePlan? @relation(fields: [maintenancePlanId], references: [id], onDelete: SetNull)
   planDueAt         DateTime?
 
-  evidence       WorkOrderEvidence[]
-  costs          WorkOrderCost[]
-  commissionCharge CommissionCharge?
+  evidence           WorkOrderEvidence[]
+  costs              WorkOrderCost[]
+  commissionCharge   CommissionCharge?
+  technicianPay      TechnicianPay?
   collectionAccounts CollectionAccount[]
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
+  @@unique([maintenancePlanId, planDueAt])
   @@index([technicianId, status])
   @@index([technicianId, scheduledAt])
   @@index([equipmentId])
   @@index([assignedTechnicianId, status])
-  @@unique([maintenancePlanId, planDueAt])
   @@map("work_orders")
 }
 
@@ -326,30 +343,30 @@ enum WorkOrderSource {
 enum WorkOrderStatus {
   SCHEDULED
   IN_PROGRESS
-  ON_HOLD     // esperando repuesto, acceso, etc.
-  COMPLETED   // aquí (y solo aquí) se devenga la comisión de Magenta
+  ON_HOLD // esperando repuesto, acceso, etc.
+  COMPLETED // aquí (y solo aquí) se devenga la comisión de Magenta
   CANCELLED
 }
 
 // ─── Evidencias (fotos, documentos) ────────────────────────────────────────────
 model WorkOrderEvidence {
-  id           String   @id @default(uuid())
-  workOrderId  String
-  workOrder    WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
 
-  stage        EvidenceStage @default(AFTER)
-  url          String
+  stage                    EvidenceStage @default(AFTER)
+  url                      String
   // Id del archivo en Cloudinary (para borrarlo)
-  publicId     String?
+  publicId                 String?
   // Ítem "photo" del checklist que cumple esta foto
-  checklistKey String?
-  caption      String?
-  takenAt      DateTime?  // hora en el teléfono, aunque se suba después
-  publishToShotraPortfolio Boolean @default(false)
+  checklistKey             String?
+  caption                  String?
+  takenAt                  DateTime? // hora en el teléfono, aunque se suba después
+  publishToShotraPortfolio Boolean       @default(false)
   // El técnico la llevó a su portafolio de Shotra (misma imagen de Cloudinary).
-  shotraPortfolioAt DateTime?
+  shotraPortfolioAt        DateTime?
 
-  createdAt    DateTime @default(now())
+  createdAt DateTime @default(now())
 
   @@index([workOrderId])
   @@map("work_order_evidence")
@@ -363,21 +380,93 @@ enum EvidenceStage {
 }
 
 // ─── Costos de la OT (para utilidad por OT, cliente y mes) ─────────────────────
+enum PayRateType {
+  PERCENT
+  FIXED // pesos por orden
+}
+
+enum PayBase {
+  CHARGED // sobre lo cobrado al cliente
+  NET_COSTS // sobre lo cobrado menos los costos de la orden
+}
+
+enum TechnicianSettlementStatus {
+  PENDING
+  PAID
+  VOIDED
+}
+
+/// Lo que la empresa le paga al técnico por una orden terminada. Guarda la
+/// tarifa del cierre; el valor se congela al liquidar (docs/PAGO_TECNICOS.md).
+model TechnicianPay {
+  workOrderId  String     @id
+  workOrder    WorkOrder  @relation(fields: [workOrderId], references: [id])
+  companyId    String
+  company      Technician @relation("payCompany", fields: [companyId], references: [id])
+  technicianId String
+  technician   Technician @relation("payTechnician", fields: [technicianId], references: [id])
+
+  rateType     PayRateType? // null = la empresa aún no tenía tarifa
+  rateBase     PayBase      @default(CHARGED)
+  rateValue    Float?
+  customAmount Float? // valor especial para esta orden
+  amount       Float? // congelado al liquidar
+
+  settlementId String?
+  settlement   TechnicianSettlement? @relation(fields: [settlementId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, technicianId, settlementId])
+  @@index([technicianId, settlementId])
+  @@index([settlementId])
+  @@map("technician_pays")
+}
+
+model TechnicianSettlement {
+  id           String     @id @default(uuid())
+  companyId    String
+  company      Technician @relation("settlementCompany", fields: [companyId], references: [id])
+  technicianId String
+  technician   Technician @relation("settlementTechnician", fields: [technicianId], references: [id])
+  number       Int // consecutivo de la empresa
+
+  ordersTotal    Float
+  adjustment     Float   @default(0) // bonos (+), anticipos o descuentos (−)
+  adjustmentNote String?
+  total          Float
+
+  status           TechnicianSettlementStatus @default(PENDING)
+  paidAt           DateTime?
+  paymentReference String?
+  voidedAt         DateTime?
+  pays             TechnicianPay[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, number])
+  @@index([companyId, technicianId, status])
+  @@index([technicianId, status])
+  @@map("technician_settlements")
+}
+
 model WorkOrderCost {
-  id           String   @id @default(uuid())
-  workOrderId  String
-  workOrder    WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  id          String    @id @default(uuid())
+  workOrderId String
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
 
-  kind         CostKind
-  description  String
-  quantity     Float    @default(1)
-  unitCost     Float
-  total        Float    // quantity * unitCost (se guarda para reportes)
+  kind        CostKind
+  description String
+  quantity    Float    @default(1)
+  unitCost    Float
+  total       Float // quantity * unitCost (se guarda para reportes)
   // Quién lo registró: el técnico asignado solo ve los suyos. null = el dueño.
-  addedById    String?
+  addedById   String?
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([workOrderId])
   @@map("work_order_costs")
@@ -386,17 +475,17 @@ model WorkOrderCost {
 /// Precios frecuentes del técnico (visita, repuestos, desplazamiento...):
 /// se eligen con un toque al agregar un costo a una OT y se pueden editar.
 model CostPreset {
-  id           String   @id @default(uuid())
+  id           String     @id @default(uuid())
   technicianId String
   technician   Technician @relation(fields: [technicianId], references: [id], onDelete: Cascade)
 
-  kind         CostKind
-  description  String
-  quantity     Float    @default(1)
-  unitCost     Float
+  kind        CostKind
+  description String
+  quantity    Float    @default(1)
+  unitCost    Float
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([technicianId])
   @@map("cost_presets")
@@ -405,13 +494,13 @@ model CostPreset {
 /// Mantenimiento recurrente de un equipo ("cada 3 meses"): crea sola la OT
 /// preventiva unos días antes de cada fecha, para que aparezca en la agenda.
 model MaintenancePlan {
-  id              String   @id @default(uuid())
-  technicianId    String
-  technician      Technician @relation(fields: [technicianId], references: [id])
-  equipmentId     String   @unique // un plan por equipo
-  equipment       Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  id           String     @id @default(uuid())
+  technicianId String
+  technician   Technician @relation(fields: [technicianId], references: [id])
+  equipmentId  String     @unique // un plan por equipo
+  equipment    Equipment  @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
 
-  every           Int      // cada cuántas unidades
+  every           Int // cada cuántas unidades
   unit            PlanUnit
   // Fecha y hora de la próxima visita (la próxima OT que se va a crear).
   nextDueAt       DateTime
@@ -421,10 +510,10 @@ model MaintenancePlan {
   title           String?
   active          Boolean  @default(true)
 
-  workOrders      WorkOrder[]
+  workOrders WorkOrder[]
 
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([technicianId])
   @@index([active, nextDueAt])
@@ -447,17 +536,17 @@ enum CostKind {
 // Documento de cobro, NO factura electrónica. Guarda una copia de los datos del
 // técnico y del cliente al emitirla. No cambia la comisión de Magenta.
 model CollectionAccount {
-  id             String   @id @default(uuid())
-  technicianId   String
-  technician     Technician @relation(fields: [technicianId], references: [id])
-  workOrderId    String
-  workOrder      WorkOrder @relation(fields: [workOrderId], references: [id])
+  id                String     @id @default(uuid())
+  technicianId      String
+  technician        Technician @relation(fields: [technicianId], references: [id])
+  workOrderId       String
+  workOrder         WorkOrder  @relation(fields: [workOrderId], references: [id])
   // Igual a workOrderId mientras no esté anulada: una sola vigente por OT.
-  activeWorkOrderId String? @unique
+  activeWorkOrderId String?    @unique
 
-  number         Int      // consecutivo del técnico
-  issuedAt       DateTime @default(now())
-  dueAt          DateTime?
+  number   Int // consecutivo del técnico
+  issuedAt DateTime  @default(now())
+  dueAt    DateTime?
 
   issuerName         String
   issuerDocumentType String
@@ -474,21 +563,21 @@ model CollectionAccount {
   clientDocument String?
   clientAddress  String?
 
-  concept        String
-  amount         Float    // chargedAmount de la OT
-  currency       String   @default("COP")
+  concept  String
+  amount   Float // chargedAmount de la OT
+  currency String @default("COP")
 
-  status         CollectionAccountStatus @default(ISSUED)
-  paidAt         DateTime?
-  voidedAt       DateTime?
-  voidReason     String?
+  status     CollectionAccountStatus @default(ISSUED)
+  paidAt     DateTime?
+  voidedAt   DateTime?
+  voidReason String?
 
   // Enlace para el cliente, sin cuenta (como el informe): vence a los 90 días.
   token          String   @unique
   tokenExpiresAt DateTime
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([technicianId, number])
   @@index([technicianId, status])
@@ -507,45 +596,45 @@ enum CollectionAccountStatus {
 // cliente propio. Es independiente de la comisión de intermediación de Shotra
 // (ver docs/PROPUESTA.md, "Doble cobro").
 model CommissionRule {
-  id          String   @id @default(uuid())
-  planKey     String   // 'BASE' = acceso base sin paquete (no hay paquete gratuito)
-  minAmount   Float    @default(0)
+  id          String  @id @default(uuid())
+  planKey     String // 'BASE' = acceso base sin paquete (no hay paquete gratuito)
+  minAmount   Float   @default(0)
   maxAmount   Float?
   ratePercent Float
-  minFee      Float    @default(0)
-  maxFee      Float?   // tope por OT
-  priority    Int      @default(0)
-  active      Boolean  @default(true)
+  minFee      Float   @default(0)
+  maxFee      Float? // tope por OT
+  priority    Int     @default(0)
+  active      Boolean @default(true)
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([planKey, active])
   @@map("commission_rules")
 }
 
 model CommissionCharge {
-  id               String   @id @default(uuid())
-  workOrderId      String   @unique // un cargo por OT
-  workOrder        WorkOrder @relation(fields: [workOrderId], references: [id])
-  technicianId     String
-  technician       Technician @relation(fields: [technicianId], references: [id])
+  id           String     @id @default(uuid())
+  workOrderId  String     @unique // un cargo por OT
+  workOrder    WorkOrder  @relation(fields: [workOrderId], references: [id])
+  technicianId String
+  technician   Technician @relation(fields: [technicianId], references: [id])
 
   source           WorkOrderSource
-  grossAmount      Float    // chargedAmount de la OT
+  grossAmount      Float // chargedAmount de la OT
   ratePercent      Float
   commissionAmount Float
-  currency         String   @default("COP")
-  periodKey        String   // 'YYYY-MM' del cierre de la OT
+  currency         String          @default("COP")
+  periodKey        String // 'YYYY-MM' del cierre de la OT
 
-  status           CommissionChargeStatus @default(ACCRUED)
+  status             CommissionChargeStatus @default(ACCRUED)
   authorizaInvoiceId String?
   invoicedPeriodKey  String?
   invoicedAt         DateTime?
   paidAt             DateTime?
 
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([technicianId, status])
   @@index([status, periodKey])

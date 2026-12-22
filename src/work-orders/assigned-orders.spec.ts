@@ -17,14 +17,17 @@ function setup(over: Record<string, any> = {}) {
     ...over,
   };
   const charges: any[] = [];
+  const pays: any[] = [];
   const updateMany = jest.fn(async (args: any) => { Object.assign(wo, args.data); return { count: 1 }; });
   const prisma: any = {
     workOrder: { findFirst: jest.fn(async () => ({ ...wo })), updateMany },
     workOrderCost: { deleteMany: jest.fn(async () => ({ count: 0 })) },
-    $transaction: async (fn: any) => fn({ workOrder: { updateMany }, commissionCharge: { create: async (a: any) => charges.push(a.data) } }),
+    $transaction: async (fn: any) => fn({
+      workOrder: { updateMany, findUniqueOrThrow: async () => ({ ...wo, technician: { payRateType: 'PERCENT', payRateBase: 'CHARGED', payRateValue: 40 } }) },
+      teamMember: { findUnique: async () => null }, technicianPay: { create: async (a: any) => pays.push(a.data) }, commissionCharge: { create: async (a: any) => charges.push(a.data) } }),
   };
   const schemes: any = { commissionFor: async (a: number) => ({ ratePercent: 2, commissionAmount: a * 0.02 }) };
-  return { service: new WorkOrdersService(prisma, {} as any, {} as any, schemes), prisma, charges, wo };
+  return { service: new WorkOrdersService(prisma, {} as any, {} as any, schemes), prisma, charges, pays, wo };
 }
 
 describe('órdenes asignadas por una empresa', () => {
@@ -56,6 +59,22 @@ describe('órdenes asignadas por una empresa', () => {
     const { service, charges } = setup({ agreedAmount: 200000 });
     await service.complete(ANA, 'wo', { chargedAmount: 1 } as any);
     expect(charges).toEqual([expect.objectContaining({ technicianId: EMPRESA, grossAmount: 200000 })]);
+  });
+
+  it('al terminar queda por liquidar el pago de Ana, con la tarifa de ese momento', async () => {
+    const { service, pays } = setup();
+    await service.complete(ANA, 'wo', { chargedAmount: 90000 } as any);
+    expect(pays).toEqual([expect.objectContaining({ companyId: EMPRESA, technicianId: ANA, rateType: 'PERCENT', rateValue: 40 })]);
+  });
+
+  it('el pago al técnico se resta de la utilidad de la empresa; él ve solo su pago', async () => {
+    const technicianPay = { rateType: 'PERCENT', rateBase: 'CHARGED', rateValue: 40, customAmount: null, amount: null, settlement: null };
+    const over = { status: 'COMPLETED', chargedAmount: 100000, technicianPay };
+    const empresa: any = await setup(over).service.get(EMPRESA, 'wo');
+    expect(empresa.totals).toMatchObject({ technicianPay: 40000, profit: 100000 - 12000 - 3000 - 40000 });
+    const ana: any = await setup(over).service.get(ANA, 'wo');
+    expect(ana.technicianPay).toEqual({ amount: 40000, status: 'PENDING' });
+    expect(ana.totals).toBeNull();
   });
 
   it('sin valor fijado, vale el que escribe el técnico', async () => {
