@@ -5,6 +5,9 @@ import {
 } from 'class-validator';
 import { CostKind, EquipmentStatus, EvidenceStage, WorkOrderKind, WorkOrderStatus } from '@prisma/client';
 
+/** Id de un técnico, o "none" para lo que no tiene técnico. */
+export const TECHNICIAN_FILTER = /^(none|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
 export class CreateWorkOrderDto {
   /** UUID generado en el teléfono (trabajo sin conexión). */
   @IsOptional() @IsUUID()
@@ -123,6 +126,10 @@ export class ListWorkOrdersQuery {
   @IsOptional() @IsUUID()
   equipmentId?: string;
 
+  /** Empresa: solo las de un técnico (o las suyas, con su propio id); "none" = sin asignar. */
+  @IsOptional() @Matches(TECHNICIAN_FILTER, { message: 'assignee debe ser un id o "none"' })
+  assignee?: string;
+
   /** Agenda: OT programadas desde / hasta. */
   @IsOptional() @IsDateString()
   from?: string;
@@ -130,7 +137,7 @@ export class ListWorkOrdersQuery {
   @IsOptional() @IsDateString()
   to?: string;
 
-  @IsOptional() @IsInt() @Min(1) @Max(200)
+  @IsOptional() @IsInt() @Min(1) @Max(500)
   take?: number;
 
   @IsOptional() @IsInt() @Min(0)
