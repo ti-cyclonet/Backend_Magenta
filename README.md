@@ -46,7 +46,7 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | `/api/clients` | Listar (`q`, `includeArchived`), ver (con equipos y últimas OT), crear, editar, archivar (`DELETE`). |
 | `/api/equipment-types` | Tipos globales más los propios. Crear y editar solo los propios. |
 | `/api/equipment` | Listar (`clientId`, `typeId`, `status`, `q`, `dueBefore` para mantenimientos vencidos), hoja de vida (`GET :id`), crear, editar, archivar. Los `attributes` se validan contra los campos del tipo. |
-| `/api/work-orders` | Listar (`status`, `clientId`, `equipmentId`; empresa: `assignee` = id del técnico, el propio o `none` = sin asignar; `from`/`to` = agenda), ver (con costos, comisión y `totals`), crear (código `MGT-<cuenta>-<consecutivo>`, p. ej. `MGT-001-00001`: cada técnico numera sus OT desde 1), editar mientras esté abierta. |
+| `/api/work-orders` | Listar (`status`, `clientId`, `equipmentId`; empresa: `assignee` = id del técnico, el propio o `none` = sin asignar; `overdue=true` = atrasadas; `from`/`to` = agenda), ver (con costos, comisión y `totals`), crear (código `MGT-<cuenta>-<consecutivo>`, p. ej. `MGT-001-00001`: cada técnico numera sus OT desde 1), editar mientras esté abierta. |
 | `POST /api/work-orders/:id/status` | `IN_PROGRESS`, `ON_HOLD` o `CANCELLED` (con `reason`). |
 | `POST /api/work-orders/:id/complete` | Cierre: `chargedAmount`, checklist (los ítems obligatorios se exigen; un ítem *foto* obligatorio necesita una evidencia con su `checklistKey`), estado del equipo y próximo mantenimiento. Devenga la comisión de Magenta con el esquema del mes del cierre (hora del servidor). Cerrar dos veces no cobra dos veces. |
 | `POST /api/work-orders/:id/evidence` | Foto de evidencia (multipart: `file` + `id` UUID del teléfono, `stage`, `checklistKey`, `caption`, `takenAt`). Hasta 8 MB y 30 por OT; va a Cloudinary (`magenta/evidencias/...`). Reintentar con el mismo `id` no la duplica. |
@@ -58,7 +58,7 @@ Todas las rutas piden un JWT de Authoriza con rol `tecnicoMagenta` (o `adminMage
 | `POST /api/public/reports/:token/rating` | **Público.** Calificación del cliente (`score` 1-5, `comment` opcional), una sola vez por OT. Las OT de Shotra se califican en Shotra (409). |
 | `/api/work-orders/:id/costs` | Costos de la OT (mano de obra, repuestos, desplazamiento, otros); también después del cierre. |
 | `GET /api/work-orders/summary?period=YYYY-MM` | OT cerradas en el mes, ingresos, costos, comisión y utilidad. |
-| `GET /api/commissions/statement` | Estado de cuenta: acumulado (por facturar), facturado (por pagar en FactoNet), pagado, mínimo y próximo corte. |
+| `GET /api/commissions/statement` | Estado de cuenta: acumulado (por facturar), facturado (por pagar en FactoNet), pagado, mínimo y próximo corte. Con tope mensual (`monthlyCap`), `capUsage` trae lo que lleva cada técnico en el mes. |
 
 Sin conexión: las altas (`clients`, `equipment`, `work-orders`, `costs`) aceptan el `id` (UUID) generado en el teléfono; reenviarlas devuelve el registro existente. Los cambios de estado y el cierre también se pueden reenviar sin efecto doble.
 
@@ -81,7 +81,7 @@ Pendiente: el puente con Shotra.
 - `Client` y `Equipment`: clientes del técnico y hoja de vida de sus equipos.
 - `EquipmentType`: plantilla de campos y checklist por tipo de equipo (`technicianId` null = global).
 - `WorkOrder`: la OT. `source` = `DIRECT` o `SHOTRA` (con `shotraContractId`). Evidencias en `WorkOrderEvidence`; costos en `WorkOrderCost`.
-- `CommissionRule` y `CommissionCharge`: comisión de Magenta, devengada al pasar la OT a `COMPLETED`. Las tasas y el umbral se configuran por mes en **Authoriza → Configuración → Comisiones**; `CommissionSchemeSource` lee el esquema vigente (`/api/commission-schemes/internal/active?application=MAGENTA`), lo guarda en caché y copia el del mes en curso a `commission_rules`, que solo es el respaldo si Authoriza no responde. El cálculo está en `src/commissions/commission-calc.ts`.
+- `CommissionRule` y `CommissionCharge`: comisión de Magenta, devengada al pasar la OT a `COMPLETED`. Las tasas y el umbral se configuran por mes en **Authoriza → Configuración → Comisiones**; `CommissionSchemeSource` lee el esquema vigente (`/api/commission-schemes/internal/active?application=MAGENTA`), lo guarda en caché y copia el del mes en curso a `commission_rules`, que solo es el respaldo si Authoriza no responde. El cálculo está en `src/commissions/commission-calc.ts`. El **tope mensual por técnico** (`monthlyCap` del esquema) se aplica al cerrar la OT, con un bloqueo por cuenta, técnico y mes para que dos cierres a la vez no lo pasen: `uncappedAmount` guarda lo que habría sido, y un cargo que queda en cero nace `WAIVED` y no se factura.
 
 Los id son UUID que la app puede generar sin conexión; la sincronización hace upsert por id.
 

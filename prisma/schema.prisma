@@ -603,6 +603,7 @@ model CommissionRule {
   ratePercent Float
   minFee      Float   @default(0)
   maxFee      Float? // tope por OT
+  monthlyCap  Float? // tope por técnico y mes (null = sin tope)
   priority    Int     @default(0)
   active      Boolean @default(true)
 
@@ -624,6 +625,9 @@ model CommissionCharge {
   grossAmount      Float // chargedAmount de la OT
   ratePercent      Float
   commissionAmount Float
+  // Lo que habría sido sin el tope mensual por técnico (null: el tope no lo
+  // tocó). Si el tope lo dejó en cero, el cargo nace WAIVED.
+  uncappedAmount   Float?
   currency         String          @default("COP")
   periodKey        String // 'YYYY-MM' del cierre de la OT
 

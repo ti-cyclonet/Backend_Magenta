@@ -46,6 +46,12 @@ export function periodBounds(period: string): { from: Date; to: Date } {
   return { from: new Date(Date.UTC(y, m - 1, 1, 5)), to: new Date(Date.UTC(y, m, 1, 5)) };
 }
 
+/** Inicio del día de hoy en Colombia. */
+export function startOfToday(now: Date = new Date()): Date {
+  const b = new Date(now.getTime() - 5 * 60 * 60 * 1000);
+  return new Date(Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate(), 5));
+}
+
 export interface ProfitInput {
   chargedAmount: number | null;
   costs: { total: number }[];

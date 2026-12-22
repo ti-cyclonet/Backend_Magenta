@@ -66,7 +66,8 @@ Magenta cobra por los beneficios de la herramienta, no por conseguir el trabajo.
 
 - **Cuándo:** al pasar una OT a `COMPLETED` con valor cobrado (`chargedAmount`) mayor que cero. Una OT cancelada o sin valor no genera cargo.
 - **A quién:** al dueño de la OT, por **todas** las suyas, vengan de Shotra o de clientes propios. Si la OT es de una empresa, paga la empresa, no el técnico que la hizo.
-- **Cuánto:** lo configura el administrador en **Authoriza → Configuración → Comisiones**, por periodo (mes), junto con las de Shotra e InOut. Valor inicial: **2 %** del valor cobrado, con tope de **$10.000 COP por OT** (por confirmar). Se aplica el esquema del mes en que se cierra la OT, y los cambios no son retroactivos.
+- **Cuánto:** lo configura el administrador en **Authoriza → Configuración → Comisiones**, por periodo (mes), junto con las de Shotra e InOut. Valor inicial: **2 %** del valor cobrado, con tope de **$10.000 COP por OT** y de **$50.000 COP al mes por técnico** (decidido el 22 de diciembre de 2026). Se aplica el esquema del mes en que se cierra la OT, y los cambios no son retroactivos.
+- **Tope mensual por técnico:** en cada cuenta se suma por separado lo que terminó cada persona (el técnico que tiene la orden, o el dueño). Al llegar al tope, sus demás órdenes del mes no pagan; la que lo cruza paga solo lo que falta. El independiente tiene un tope. Lo que un técnico hace para su empresa y sus trabajos propios suman aparte, porque los paga una cuenta distinta. Las comisiones ya cobradas no se recalculan. Se deja vacío en Authoriza para no tener tope.
 - **Contrato de uso:** al registrarse, Authoriza le crea al técnico su contrato de uso (paquete `MAGENTA COMISIONES`, valor 0, mensual, día de pago 1), con el rol `tecnicoMagenta` ligado a él.
 - **Facturación:** igual que en Shotra. Los cargos (`CommissionCharge`) se acumulan; desde el día de corte (5 días antes del día 1, hora de Colombia), a quien supere el mínimo del esquema ($12.000 al inicio) se le emite una factura en Authoriza ligada a su contrato de uso, con todo lo acumulado. Si no llega al mínimo, sigue acumulando. El técnico paga en FactoNet.
 - **Impago:** el ciclo de Authoriza. A los 15 días del día de pago se suspende el contrato de uso y a los 20 se cancela, y con él se desactiva `tecnicoMagenta`: el técnico pierde el acceso a Magenta. `adminInvoices` queda activo para que pueda pagar en FactoNet.
@@ -78,7 +79,7 @@ En un trabajo conseguido por Shotra, **el técnico paga dos comisiones distintas
 | Quién cobra | Por qué | Cuánto (hoy) |
 |---|---|---|
 | **Shotra** | Intermediación: le consiguió el contrato. | 10 %, tope $50.000 por contrato |
-| **Magenta** | Uso de la herramienta para ejecutar y administrar el trabajo. | 2 %, tope $10.000 por OT (propuesto) |
+| **Magenta** | Uso de la herramienta para ejecutar y administrar el trabajo. | 2 %, tope $10.000 por OT y $50.000 al mes por técnico |
 
 Ejemplo: un mantenimiento de aire de **$150.000** conseguido por Shotra le cuesta al técnico **$15.000** de Shotra **+ $3.000** de Magenta = **$18.000** (12 %). El mismo trabajo con un cliente propio solo paga los **$3.000** de Magenta.
 

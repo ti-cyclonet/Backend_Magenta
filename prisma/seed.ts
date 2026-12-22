@@ -121,7 +121,7 @@ async function main() {
   const rule = await prisma.commissionRule.findFirst({ where: { planKey: 'BASE' } });
   if (!rule) {
     await prisma.commissionRule.create({
-      data: { planKey: 'BASE', ratePercent: 2, minFee: 0, maxFee: 10000 },
+      data: { planKey: 'BASE', ratePercent: 2, minFee: 0, maxFee: 10000, monthlyCap: 50000 },
     });
   }
 

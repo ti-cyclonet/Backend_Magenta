@@ -10,7 +10,7 @@ Un técnico que creció y ya trabaja con otros, o una empresa de mantenimiento. 
 
 | # | Tema | Decisión |
 |---|---|---|
-| 1 | Comisión | La paga **la empresa**, por todas las órdenes de su cuenta, en una sola factura. La tarifa es la misma. El técnico no paga por el trabajo de la empresa. |
+| 1 | Comisión | La paga **la empresa**, por todas las órdenes de su cuenta, en una sola factura. La tarifa es la misma, con tope de $50.000 al mes por técnico. El técnico no paga por el trabajo de la empresa. |
 | 2 | Cuentas | La empresa **invita** al técnico con un enlace y él acepta con **su propia cuenta** de CycloNet. Si se retira, conserva su cuenta y sus clientes. |
 | 3 | Permisos | El técnico ve **solo las órdenes que le asignan**, sin utilidad, comisión ni costos de otros. La empresa ve todo. |
 | 4 | Clientes propios | **Sí puede tenerlos.** La empresa no los ve, y la comisión de esos trabajos la paga él. |
