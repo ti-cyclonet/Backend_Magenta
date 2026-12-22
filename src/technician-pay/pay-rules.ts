@@ -45,7 +45,8 @@ export async function recordPay(tx: Prisma.TransactionClient, workOrderId: strin
     where: { id: workOrderId },
     select: { technicianId: true, assignedTechnicianId: true, technician: { select: COMPANY_RATE } },
   });
-  if (!wo.assignedTechnicianId) return;
+  // El dueño no se paga a sí mismo.
+  if (!wo.assignedTechnicianId || wo.assignedTechnicianId === wo.technicianId) return;
   const member = await tx.teamMember.findUnique({
     where: { companyId_technicianId: { companyId: wo.technicianId, technicianId: wo.assignedTechnicianId } },
     select: COMPANY_RATE,

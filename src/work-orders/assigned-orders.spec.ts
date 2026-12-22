@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { visibleTo } from '../team/order-access';
+import { doneBy, visibleTo } from '../team/order-access';
 import { WorkOrdersService } from './work-orders.service';
 
 const EMPRESA = 'empresa';
@@ -46,6 +46,26 @@ describe('órdenes asignadas por una empresa', () => {
     expect(res.costs.map((c: any) => c.id)).toEqual(['k2']);
     expect(res.client).not.toHaveProperty('notes');
     expect(res.client).not.toHaveProperty('documentId');
+  });
+
+  it('sin técnico y abierta es «sin asignar»; las de Shotra, las cerradas y las de un independiente no', async () => {
+    const flag = async (over: any) => ((await setup({ assignedTechnicianId: null, assignedTechnician: null, ...over }).service.get(EMPRESA, 'wo')) as any).unassigned;
+    expect(await flag({})).toBe(true);
+    expect(await flag({ source: 'SHOTRA' })).toBe(false);
+    expect(await flag({ status: 'COMPLETED' })).toBe(false);
+    expect(await flag({ technician: { teamName: null, phone: null } })).toBe(false);
+    expect(((await setup().service.get(EMPRESA, 'wo')) as any).unassigned).toBe(false);
+  });
+
+  it('el filtro por técnico nunca sale de las órdenes de la empresa', () => {
+    for (const who of ['none', EMPRESA, ANA]) expect(doneBy(EMPRESA, who)).toMatchObject({ technicianId: EMPRESA });
+  });
+
+  it('si la empresa termina una sin asignar queda a su nombre, y no se paga a sí misma', async () => {
+    const { service, wo, pays } = setup({ assignedTechnicianId: null, assignedTechnician: null });
+    await service.complete(EMPRESA, 'wo', { chargedAmount: 90000 } as any);
+    expect(wo.assignedTechnicianId).toBe(EMPRESA);
+    expect(pays).toEqual([]);
   });
 
   it('la empresa sí ve todo', async () => {
