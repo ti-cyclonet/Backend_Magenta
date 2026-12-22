@@ -26,7 +26,7 @@ function setup(over: Record<string, any> = {}) {
       workOrder: { updateMany, findUniqueOrThrow: async () => ({ ...wo, technician: { payRateType: 'PERCENT', payRateBase: 'CHARGED', payRateValue: 40 } }) },
       teamMember: { findUnique: async () => null }, technicianPay: { create: async (a: any) => pays.push(a.data) }, commissionCharge: { create: async (a: any) => charges.push(a.data) } }),
   };
-  const schemes: any = { commissionFor: async (a: number) => ({ ratePercent: 2, commissionAmount: a * 0.02 }) };
+  const schemes: any = { monthlyCap: async () => null, commissionFor: async (a: number) => ({ ratePercent: 2, commissionAmount: a * 0.02 }) };
   return { service: new WorkOrdersService(prisma, {} as any, {} as any, schemes), prisma, charges, pays, wo };
 }
 

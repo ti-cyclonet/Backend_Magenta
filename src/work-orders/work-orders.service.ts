@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ClientsService } from '../clients/clients.service';
 import { EquipmentService } from '../equipment/equipment.service';
 import { CommissionSchemeSource } from '../commissions/commission-scheme.source';
-import { periodKey } from '../commissions/commission-calc';
+import { applyMonthlyCap, periodKey } from '../commissions/commission-calc';
 import { missingRequiredItems } from '../equipment/equipment-template';
 import { assertSameOwner } from '../common/offline';
 import { UNASSIGNED, assertOwner, doneBy, isUnassigned, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
@@ -16,7 +16,7 @@ import {
   UpdateWorkOrderDto,
 } from './dto/work-order.dto';
 import {
-  canTransition, costTotal, formatWorkOrderCode, isClosed, periodBounds, profitOf, statusesBefore,
+  canTransition, costTotal, formatWorkOrderCode, isClosed, periodBounds, profitOf, startOfToday, statusesBefore,
 } from './work-order-rules';
 
 /** Margen para la hora del teléfono, que puede ir algo adelantada. */
@@ -27,6 +27,8 @@ const TEAM_INCLUDE = {
   technician: { select: { teamName: true, phone: true } },
   assignedTechnician: { select: { id: true, displayName: true, phone: true } },
 } satisfies Prisma.WorkOrderInclude;
+
+const overdue = () => ({ status: 'SCHEDULED', scheduledAt: { lt: startOfToday() } }) satisfies Prisma.WorkOrderWhereInput;
 
 const asObject = (v: Prisma.JsonValue): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -51,6 +53,7 @@ export class WorkOrdersService {
     const where: Prisma.WorkOrderWhereInput = query.assignee ? doneBy(technicianId, query.assignee) : visibleTo(technicianId);
     // AND: el filtro de sin asignar ya trae su propio estado.
     if (query.status) where.AND = { status: query.status };
+    if (query.overdue) Object.assign(where, overdue());
     if (query.clientId) where.clientId = query.clientId;
     if (query.equipmentId) where.equipmentId = query.equipmentId;
     const agenda = Boolean(query.from || query.to);
@@ -62,7 +65,7 @@ export class WorkOrdersService {
     }
     const list = await this.prisma.workOrder.findMany({
       where,
-      orderBy: agenda ? { scheduledAt: 'asc' }
+      orderBy: agenda || query.overdue ? { scheduledAt: 'asc' }
         // Sin asignar: primero lo que está más cerca.
         : query.assignee === UNASSIGNED ? [{ scheduledAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }]
           : { createdAt: 'desc' },
@@ -347,6 +350,24 @@ export class WorkOrdersService {
     return this.get(technicianId, id);
   }
 
+  /**
+   * Tope mensual por técnico: lo que suma en el mes quien hizo la orden dentro
+   * de esa cuenta. El bloqueo evita que dos cierres a la vez lo pasen.
+   */
+  private async capped(tx: Prisma.TransactionClient, id: string, fee: number, period: string, cap: number | null) {
+    if (cap == null) return applyMonthlyCap(fee, 0, null);
+    const { technicianId, assignedTechnicianId } = await tx.workOrder.findUniqueOrThrow({
+      where: { id }, select: { technicianId: true, assignedTechnicianId: true },
+    });
+    const who = assignedTechnicianId ?? technicianId;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`comision:${technicianId}:${who}:${period}`}))`;
+    const { _sum } = await tx.commissionCharge.aggregate({
+      where: { technicianId, periodKey: period, status: { not: 'WAIVED' }, workOrder: doneBy(technicianId, who) },
+      _sum: { commissionAmount: true },
+    });
+    return applyMonthlyCap(fee, _sum.commissionAmount ?? 0, cap);
+  }
+
   /** La empresa inicia o termina una orden que nadie tenía: queda a su nombre. */
   private async takeIfUnassigned(
     tx: Prisma.TransactionClient,
@@ -393,6 +414,7 @@ export class WorkOrdersService {
     const chargedAmount = fixed ?? dto.chargedAmount;
     const period = periodKey(now);
     const commission = await this.schemes.commissionFor(chargedAmount, period);
+    const cap = commission ? await this.schemes.monthlyCap(period) : null;
 
     const closed = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.workOrder.updateMany({
@@ -413,6 +435,7 @@ export class WorkOrdersService {
       await recordPay(tx, id);
 
       if (commission && commission.commissionAmount > 0) {
+        const { amount, uncappedAmount } = await this.capped(tx, id, commission.commissionAmount, period, cap);
         await tx.commissionCharge.create({
           data: {
             workOrderId: id,
@@ -421,7 +444,10 @@ export class WorkOrdersService {
             source: wo.source,
             grossAmount: chargedAmount,
             ratePercent: commission.ratePercent,
-            commissionAmount: commission.commissionAmount,
+            commissionAmount: amount,
+            uncappedAmount,
+            // El tope la dejó en cero: queda el registro, pero no se factura.
+            ...(amount === 0 ? { status: 'WAIVED' as const } : {}),
             currency: wo.currency,
             periodKey: period,
           },
@@ -527,7 +553,7 @@ export class WorkOrdersService {
   /** OT cerradas en el mes (hora de Colombia): ingresos, costos, comisión y utilidad. */
   async summary(technicianId: string, period: string) {
     const { from, to } = periodBounds(period);
-    const [completed, open, unassigned] = await Promise.all([
+    const [completed, open, unassigned, late] = await Promise.all([
       this.prisma.workOrder.findMany({
         where: { technicianId, status: 'COMPLETED', completedAt: { gte: from, lt: to } },
         select: {
@@ -541,6 +567,7 @@ export class WorkOrdersService {
         where: { technicianId, status: { in: ['SCHEDULED', 'IN_PROGRESS', 'ON_HOLD'] } },
       }),
       this.prisma.workOrder.count({ where: { ...doneBy(technicianId, UNASSIGNED), technician: { teamName: { not: null } } } }),
+      this.prisma.workOrder.count({ where: { ...visibleTo(technicianId), ...overdue() } }),
     ]);
 
     const totals = completed
@@ -567,6 +594,8 @@ export class WorkOrdersService {
       openCount: open,
       // Solo las empresas: órdenes abiertas que nadie tiene.
       unassignedCount: unassigned,
+      // Programadas para un día anterior y sin iniciar (las suyas y las que le asignaron).
+      overdueCount: late,
       revenue: round(totals.revenue),
       costs: round(totals.costs),
       commission: round(totals.commission),

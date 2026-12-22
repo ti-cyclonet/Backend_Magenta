@@ -5,6 +5,7 @@ import { AuthUser } from '../auth/jwt.strategy';
 import { TechniciansService } from '../technicians/technicians.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CommissionSchemeSource } from '../commissions/commission-scheme.source';
+import { capUsage } from '../commissions/commission-calc';
 import { bogotaPeriod, cutoffDate } from './billing-calendar';
 
 @ApiTags('commissions')
@@ -19,13 +20,14 @@ export class StatementController {
 
   /**
    * Estado de cuenta del técnico: lo acumulado (por facturar), lo facturado
-   * (por pagar en FactoNet) y lo pagado, con el mínimo y el próximo corte.
+   * (por pagar en FactoNet) y lo pagado, con el mínimo, el próximo corte y lo
+   * que lleva cada técnico hacia el tope del mes.
    */
   @Get('statement')
   async statement(@CurrentUser() user: AuthUser) {
     const technicianId = await this.technicians.idFor(user);
     const period = bogotaPeriod();
-    const [charges, totals] = await Promise.all([
+    const [charges, totals, monthlyCap, owner, month] = await Promise.all([
       this.prisma.commissionCharge.findMany({
         where: { technicianId },
         orderBy: { createdAt: 'desc' },
@@ -37,12 +39,24 @@ export class StatementController {
         where: { technicianId },
         _sum: { commissionAmount: true },
       }),
+      this.schemes.monthlyCap(period),
+      this.prisma.technician.findUniqueOrThrow({ where: { id: technicianId }, select: { id: true, displayName: true } }),
+      this.prisma.commissionCharge.findMany({
+        where: { technicianId, periodKey: period },
+        select: {
+          commissionAmount: true, uncappedAmount: true, status: true,
+          workOrder: { select: { assignedTechnician: { select: { id: true, displayName: true } } } },
+        },
+      }),
     ]);
     const sum = (status: string) => totals.find((t) => t.status === status)?._sum.commissionAmount ?? 0;
     return {
       currentPeriod: period,
       nextCutoff: cutoffDate(),
       billingThreshold: await this.schemes.billingThreshold(period),
+      monthlyCap,
+      // Vacío si no hay tope.
+      capUsage: monthlyCap == null ? [] : capUsage(month.map((c) => ({ ...c, assigned: c.workOrder.assignedTechnician })), owner),
       accruedTotal: sum('ACCRUED'),
       invoicedTotal: sum('INVOICED'),
       paidTotal: sum('PAID'),
@@ -54,6 +68,7 @@ export class StatementController {
         grossAmount: c.grossAmount,
         ratePercent: c.ratePercent,
         commissionAmount: c.commissionAmount,
+        uncappedAmount: c.uncappedAmount,
         periodKey: c.periodKey,
         status: c.status,
         authorizaInvoiceId: c.authorizaInvoiceId,
