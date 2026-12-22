@@ -79,6 +79,7 @@ export class TeamService {
         throw new ConflictException('Retire primero a los técnicos de su equipo');
       }
       await tx.teamInvitation.updateMany({ where: { companyId: technicianId, ...openInvitation() }, data: { revokedAt: new Date() } });
+      await tx.maintenancePlan.updateMany({ where: { technicianId }, data: { assignedTechnicianId: null } });
     });
     return this.get(technicianId);
   }
@@ -202,6 +203,8 @@ export class TeamService {
       if (await tx.workOrder.count({ where: { ...mine, status: { in: ['IN_PROGRESS', 'ON_HOLD'] } } })) throw new ConflictException(busyMessage);
       // Las programadas quedan sin asignar; las terminadas conservan su nombre.
       await tx.workOrder.updateMany({ where: { ...mine, status: 'SCHEDULED' }, data: { assignedTechnicianId: null } });
+      // Y sus mantenimientos recurrentes, sin técnico fijo.
+      await tx.maintenancePlan.updateMany({ where: mine, data: { assignedTechnicianId: null } });
     });
   }
 }

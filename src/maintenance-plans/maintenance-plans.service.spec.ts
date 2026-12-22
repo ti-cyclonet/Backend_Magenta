@@ -6,7 +6,10 @@ function setup(opts: { plan?: any; equipment?: any } = {}) {
   const plan = { id: 'plan-1', technicianId: 'tech-1', equipmentId: 'eq-1', every: 3, unit: 'MONTHS', nextDueAt: at('2026-12-20'), durationMinutes: 60, leadDays: 7, title: null, active: true, ...opts.plan };
   const eq = { id: 'eq-1', name: 'Aire del comedor', archivedAt: null, client: { id: 'c-1', address: 'Cra 45', latitude: null, longitude: null, archivedAt: null }, ...opts.equipment };
   const made: any[] = [];
+  const members = { count: 1 };
   const prisma: any = {
+    $transaction: async (fn: any) => fn(prisma),
+    teamMember: { updateMany: jest.fn(async () => members) },
     equipment: { findUnique: jest.fn(async () => eq), update: jest.fn(async () => ({})) },
     maintenancePlan: {
       update: jest.fn(async (args) => Object.assign(plan, args.data)),
@@ -23,7 +26,7 @@ function setup(opts: { plan?: any; equipment?: any } = {}) {
       return true;
     }),
   };
-  return { service: new MaintenancePlansService(prisma, equipment, workOrders), plan, made, prisma };
+  return { service: new MaintenancePlansService(prisma, equipment, workOrders), plan, made, prisma, members };
 }
 
 describe('MaintenancePlansService.generate', () => {
@@ -71,5 +74,24 @@ describe('MaintenancePlansService.generate', () => {
       jest.useRealTimers();
     }
     expect(made).toHaveLength(1);
+  });
+
+  it('la OT nace con el técnico fijo del plan', async () => {
+    const { service, plan, made } = setup({ plan: { assignedTechnicianId: 'ana' } });
+    await service.generate(plan, at('2026-12-14'));
+    expect(made[0]).toMatchObject({ assignedTechnicianId: 'ana' });
+  });
+
+  it('no guarda como técnico fijo a alguien que no está en el equipo', async () => {
+    const { service, prisma, members } = setup();
+    members.count = 0;
+    const dto = { every: 3, unit: 'MONTHS' as const, nextDueAt: '2099-01-01T14:00:00Z' };
+    await expect(service.save('tech-1', 'eq-1', { ...dto, assignedTechnicianId: 'ajeno' })).rejects.toThrow('ya no está en su equipo');
+    expect(prisma.maintenancePlan.upsert).not.toHaveBeenCalled();
+    // Sin el campo (una app sin actualizar) el técnico fijo no cambia; null lo quita.
+    await service.save('tech-1', 'eq-1', dto);
+    expect(prisma.maintenancePlan.upsert.mock.calls[0][0].update.assignedTechnicianId).toBeUndefined();
+    await service.save('tech-1', 'eq-1', { ...dto, assignedTechnicianId: null });
+    expect(prisma.maintenancePlan.upsert.mock.calls[1][0].update.assignedTechnicianId).toBeNull();
   });
 });

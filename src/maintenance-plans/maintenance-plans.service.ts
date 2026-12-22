@@ -3,12 +3,16 @@ import { Cron } from '@nestjs/schedule';
 import { MaintenancePlan } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EquipmentService } from '../equipment/equipment.service';
+import { lockActiveMember } from '../team/order-access';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
 import { MaintenancePlanDto } from './dto/plan.dto';
 import { PlanUnit, addInterval, dayOfMonth, isDue, upcomingDates } from './plan-schedule';
 
 /** Por si un plan semanal tiene muchos días de anticipación: tope de OT por corrida. */
 const MAX_PER_RUN = 4;
+
+/** El técnico fijo, con el nombre para mostrarlo. */
+export const PLAN_INCLUDE = { assignedTechnician: { select: { id: true, displayName: true } } } as const;
 
 /**
  * Mantenimientos recurrentes: un plan por equipo ("cada 3 meses, a las 9").
@@ -29,7 +33,7 @@ export class MaintenancePlansService {
 
   async get(technicianId: string, equipmentId: string) {
     await this.equipment.own(technicianId, equipmentId);
-    return this.prisma.maintenancePlan.findUnique({ where: { equipmentId } });
+    return this.prisma.maintenancePlan.findUnique({ where: { equipmentId }, include: PLAN_INCLUDE });
   }
 
   /**
@@ -41,12 +45,14 @@ export class MaintenancePlansService {
     if (to.getTime() - from.getTime() > 400 * 24 * 60 * 60 * 1000) throw new BadRequestException('El rango máximo es de 13 meses');
     const plans = await this.prisma.maintenancePlan.findMany({
       where: { technicianId, active: true, nextDueAt: { lt: to }, equipment: { archivedAt: null, client: { archivedAt: null } } },
-      include: { equipment: { select: { id: true, name: true, client: { select: { id: true, name: true } } } } },
+      include: { ...PLAN_INCLUDE, equipment: { select: { id: true, name: true, client: { select: { id: true, name: true } } } } },
     });
     return plans
       .flatMap((p) =>
         upcomingDates({ nextDueAt: p.nextDueAt, every: p.every, unit: p.unit as PlanUnit }, from, to).map((dueAt) => ({
           planId: p.id,
+          technicianId: p.technicianId,
+          assignedTechnician: p.assignedTechnician,
           dueAt,
           durationMinutes: p.durationMinutes,
           title: p.title || `Mantenimiento preventivo: ${p.equipment.name}`,
@@ -71,15 +77,19 @@ export class MaintenancePlansService {
       leadDays: dto.leadDays ?? 7,
       title: dto.title?.trim() || null,
       active: dto.active ?? true,
+      assignedTechnicianId: dto.assignedTechnicianId,
     };
-    const plan = await this.prisma.maintenancePlan.upsert({
-      where: { equipmentId },
-      create: { ...data, technicianId, equipmentId },
-      update: data,
+    const plan = await this.prisma.$transaction(async (tx) => {
+      if (dto.assignedTechnicianId) await lockActiveMember(tx, technicianId, dto.assignedTechnicianId);
+      return tx.maintenancePlan.upsert({
+        where: { equipmentId },
+        create: { ...data, technicianId, equipmentId },
+        update: data,
+      });
     });
     await this.prisma.equipment.update({ where: { id: equipmentId }, data: { nextMaintenanceAt: nextDueAt } });
     if (plan.active) await this.generate(plan);
-    return this.prisma.maintenancePlan.findUnique({ where: { id: plan.id } });
+    return this.prisma.maintenancePlan.findUnique({ where: { id: plan.id }, include: PLAN_INCLUDE });
   }
 
   async remove(technicianId: string, equipmentId: string) {
@@ -111,6 +121,7 @@ export class MaintenancePlansService {
           dueAt: due,
           title: plan.title || `Mantenimiento preventivo: ${eq.name}`,
           durationMinutes: plan.durationMinutes,
+          assignedTechnicianId: plan.assignedTechnicianId,
         });
         if (made) created++;
       }
