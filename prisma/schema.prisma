@@ -63,10 +63,11 @@ model Technician {
   // Empresa: con nombre, la cuenta tiene equipo de trabajo y asigna órdenes a
   // sus técnicos. Sin nombre (null), es un técnico independiente.
   teamName        String?
-  teamMembers     TeamMember[]     @relation("company")
-  memberships     TeamMember[]     @relation("member")
+  teamMembers     TeamMember[]      @relation("company")
+  memberships     TeamMember[]      @relation("member")
   teamInvitations TeamInvitation[]
-  assignedOrders  WorkOrder[]      @relation("assigned")
+  assignedOrders  WorkOrder[]       @relation("assigned")
+  assignedPlans   MaintenancePlan[] @relation("planAssigned")
 
   // Empresa: tarifa general con la que les paga a sus técnicos, y último
   // consecutivo de liquidación.
@@ -499,6 +500,10 @@ model MaintenancePlan {
   technician   Technician @relation(fields: [technicianId], references: [id])
   equipmentId  String     @unique // un plan por equipo
   equipment    Equipment  @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  // Empresa: técnico fijo. Las OT del plan nacen asignadas a él; null = sin asignar.
+  assignedTechnicianId String?
+  assignedTechnician   Technician? @relation("planAssigned", fields: [assignedTechnicianId], references: [id])
 
   every           Int // cada cuántas unidades
   unit            PlanUnit

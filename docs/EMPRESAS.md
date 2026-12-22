@@ -40,6 +40,7 @@ Los permisos se aplican en el servidor: lo que el técnico no puede ver no sale 
 - **Invitación:** el enlace sirve una vez y vence a los 7 días. La empresa lo comparte por WhatsApp o como prefiera, y puede anularlo. Quien no tiene cuenta se registra primero.
 - **Al aceptar**, el técnico ve qué podrá ver la empresa. Entrar no le muestra ningún cliente: solo verá los de las órdenes que le asignen.
 - **Retiro:** lo puede hacer la empresa o el técnico. Las órdenes terminadas conservan su nombre. Las programadas vuelven a quedar sin asignar. Si tiene una en curso o en pausa, la empresa la reasigna o la termina antes.
+- **Técnico fijo:** un mantenimiento recurrente puede tener un técnico, y sus órdenes nacen asignadas a él. Cambiarlo no toca las órdenes ya creadas. Si se retira o se cierra el equipo de trabajo, el plan sigue sin técnico y sus órdenes nacen sin asignar. El técnico ve la orden cuando se crea, no las visitas planeadas.
 - **Reasignar:** el técnico anterior deja de verla. Lo que tenga guardado sin señal se rechaza al sincronizar, con un aviso claro.
 - **Sin asignar:** una orden abierta de la empresa que no tiene técnico. Si la hace el dueño, queda asignada a él mismo («La hago yo»), también cuando la inicia o la termina sin haberla asignado. Las de Shotra siempre son del dueño.
 - **Informe al cliente:** muestra el nombre de la empresa y el del técnico que hizo el trabajo.
