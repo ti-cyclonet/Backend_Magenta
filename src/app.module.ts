@@ -17,6 +17,7 @@ import { ShotraModule } from './shotra/shotra.module';
 import { MaintenancePlansModule } from './maintenance-plans/maintenance-plans.module';
 import { CollectionAccountsModule } from './collection-accounts/collection-accounts.module';
 import { TeamModule } from './team/team.module';
+import { TechnicianPayModule } from './technician-pay/technician-pay.module';
 import { IndicatorsModule } from './indicators/indicators.module';
 
 @Module({
@@ -37,6 +38,7 @@ import { IndicatorsModule } from './indicators/indicators.module';
     IndicatorsModule,
     CollectionAccountsModule,
     TeamModule,
+    TechnicianPayModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

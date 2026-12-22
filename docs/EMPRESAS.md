@@ -59,6 +59,10 @@ Los permisos se aplican en el servidor: lo que el técnico no puede ver no sale 
 3. **Control:** agenda e indicadores por técnico, y órdenes sin asignar.
 4. **Mapa** de las órdenes del día. Usa la ubicación de cada orden, **no la del técnico**: seguir a una persona exige su autorización y se decidiría aparte.
 
+## Pago a los técnicos
+
+Construido aparte: ver `PAGO_TECNICOS.md`.
+
 ## Fuera de esta versión
 
-Un segundo administrador, asignar varios técnicos a una orden, pagarles a los técnicos, asignar órdenes de Shotra y estar en varias empresas.
+Un segundo administrador, asignar varios técnicos a una orden, asignar órdenes de Shotra y estar en varias empresas.

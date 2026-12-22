@@ -35,7 +35,7 @@ describe('utilidades', () => {
 
   it('utilidad = cobrado - costos - comisión', () => {
     expect(profitOf({ chargedAmount: 150000, costs: [{ total: 40000 }, { total: 10000 }], commissionAmount: 3000 }))
-      .toEqual({ revenue: 150000, costs: 50000, commission: 3000, profit: 97000 });
+      .toEqual({ revenue: 150000, costs: 50000, commission: 3000, technicianPay: 0, profit: 97000 });
     expect(profitOf({ chargedAmount: null, costs: [], commissionAmount: null }).profit).toBe(0);
   });
 });

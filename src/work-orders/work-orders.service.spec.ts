@@ -28,6 +28,7 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
   const calls: Record<string, any[]> = { updateMany: [], chargeCreate: [], equipmentUpdate: [] };
   const tx = {
     workOrder: {
+      findUniqueOrThrow: async () => ({ technicianId: wo.technicianId, assignedTechnicianId: null, technician: {} }),
       updateMany: jest.fn(async (args) => {
         calls.updateMany.push(args);
         if (!args.where.status.in.includes(wo.status)) return { count: 0 };
@@ -66,7 +67,7 @@ describe('WorkOrdersService.complete', () => {
     });
     expect(calls.equipmentUpdate[0].data).toMatchObject({ status: 'OPERATIVE' });
     expect(calls.equipmentUpdate[0].data.lastMaintenanceAt).toBeInstanceOf(Date);
-    expect(result.totals).toEqual({ revenue: 150000, costs: 0, commission: 3000, profit: 147000 });
+    expect(result.totals).toEqual({ revenue: 150000, costs: 0, commission: 3000, technicianPay: 0, profit: 147000 });
   });
 
   it('sin valor cobrado no hay cargo', async () => {
