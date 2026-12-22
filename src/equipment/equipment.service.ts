@@ -45,7 +45,7 @@ export class EquipmentService {
       include: {
         client: true,
         type: true,
-        maintenancePlan: true,
+        maintenancePlan: { include: { assignedTechnician: { select: { id: true, displayName: true } } } },
         workOrders: {
           orderBy: [{ completedAt: 'desc' }, { createdAt: 'desc' }],
           take: 30,

@@ -211,12 +211,13 @@ export class WorkOrdersService {
 
   /**
    * OT de un mantenimiento recurrente (la llama el plan): preventiva, con el
-   * equipo, a la fecha del plan. Una por plan y fecha: si ya existe, false.
+   * equipo y el técnico fijo, a la fecha del plan. Una por plan y fecha: si ya
+   * existe, false. Si el técnico ya no está en el equipo, nace sin asignar.
    */
   async createFromPlan(
     technicianId: string,
     equipment: { id: string; client: { id: string; address: string | null; latitude: number | null; longitude: number | null } },
-    plan: { planId: string; dueAt: Date; title: string; durationMinutes: number | null },
+    plan: { planId: string; dueAt: Date; title: string; durationMinutes: number | null; assignedTechnicianId?: string | null },
   ): Promise<boolean> {
     const found = await this.prisma.workOrder.findUnique({
       where: { maintenancePlanId_planDueAt: { maintenancePlanId: plan.planId, planDueAt: plan.dueAt } },
@@ -232,6 +233,7 @@ export class WorkOrdersService {
           title: plan.title.slice(0, 160),
           scheduledAt: plan.dueAt.toISOString(),
           durationMinutes: plan.durationMinutes ?? undefined,
+          assignedTechnicianId: plan.assignedTechnicianId ?? undefined,
         },
         equipment.client,
         false,
@@ -240,6 +242,10 @@ export class WorkOrdersService {
       return true;
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return false;
+      // El mantenimiento no se pierde porque el técnico se haya retirado.
+      if (err instanceof ConflictException && plan.assignedTechnicianId) {
+        return this.createFromPlan(technicianId, equipment, { ...plan, assignedTechnicianId: null });
+      }
       throw err;
     }
   }

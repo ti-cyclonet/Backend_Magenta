@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class MaintenancePlanDto {
   @IsInt() @Min(1) @Max(52)
@@ -23,4 +23,8 @@ export class MaintenancePlanDto {
 
   @IsOptional() @IsBoolean()
   active?: boolean;
+
+  /** Empresa: técnico fijo de las OT del plan. null lo quita; si no viene, no cambia. */
+  @IsOptional() @IsUUID()
+  assignedTechnicianId?: string | null;
 }
