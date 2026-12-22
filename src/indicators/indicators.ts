@@ -2,6 +2,7 @@
  * Indicadores del técnico (funciones puras, en hora de Colombia). Los cubren
  * los tests; el servicio solo trae los datos.
  */
+import { PayRow } from '../technician-pay/pay-rules';
 import { profitOf } from '../work-orders/work-order-rules';
 
 const OFFSET_MS = 5 * 60 * 60 * 1000;
@@ -18,6 +19,7 @@ export interface IndicatorOrder {
   chargedAmount: number | null;
   costs: { total: number }[];
   commissionAmount: number | null;
+  technicianPay?: PayRow | null;
   clientId: string;
   clientName: string;
   equipmentId: string | null;
@@ -47,7 +49,7 @@ export function windowStart(count: number, now = new Date()): Date {
 export function computeIndicators(orders: IndicatorOrder[], opts: { months: number; now?: Date }) {
   const now = opts.now ?? new Date();
   const periods = lastPeriods(opts.months, now);
-  const byPeriod = new Map(periods.map((p) => [p, { period: p, completed: 0, revenue: 0, costs: 0, commission: 0, profit: 0 }]));
+  const byPeriod = new Map(periods.map((p) => [p, { period: p, completed: 0, revenue: 0, costs: 0, commission: 0, technicianPay: 0, profit: 0 }]));
 
   // A tiempo: terminadas el día programado o antes.
   let scheduled = 0;
@@ -59,13 +61,14 @@ export function computeIndicators(orders: IndicatorOrder[], opts: { months: numb
   const repeatSince = now.getTime() - REPEAT_WINDOW_DAYS * DAY_MS;
 
   for (const o of orders) {
-    const money = profitOf({ chargedAmount: o.chargedAmount, costs: o.costs, commissionAmount: o.commissionAmount });
+    const money = profitOf({ chargedAmount: o.chargedAmount, costs: o.costs, commissionAmount: o.commissionAmount, technicianPay: o.technicianPay });
     const m = byPeriod.get(periodOf(o.completedAt));
     if (m) {
       m.completed++;
       m.revenue += money.revenue;
       m.costs += money.costs;
       m.commission += money.commission;
+      m.technicianPay += money.technicianPay;
       m.profit += money.profit;
     }
     if (o.scheduledAt) {
@@ -91,7 +94,7 @@ export function computeIndicators(orders: IndicatorOrder[], opts: { months: numb
   }
 
   const months = [...byPeriod.values()].map((m) => ({
-    ...m, revenue: round(m.revenue), costs: round(m.costs), commission: round(m.commission), profit: round(m.profit),
+    ...m, revenue: round(m.revenue), costs: round(m.costs), commission: round(m.commission), technicianPay: round(m.technicianPay), profit: round(m.profit),
   }));
   const sorted = [...responseHours].sort((a, b) => a - b);
   const median = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null;

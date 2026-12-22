@@ -1,4 +1,5 @@
 import { WorkOrderStatus } from '@prisma/client';
+import { PayRow, payAmount } from '../technician-pay/pay-rules';
 
 /**
  * Estados de la OT. COMPLETED y CANCELLED son finales. Se puede cerrar desde
@@ -49,6 +50,8 @@ export interface ProfitInput {
   chargedAmount: number | null;
   costs: { total: number }[];
   commissionAmount: number | null;
+  /** Lo que la empresa le paga al técnico que la hizo. */
+  technicianPay?: PayRow | null;
 }
 
 /** Utilidad de una OT: valor cobrado menos costos y comisión de Magenta. */
@@ -56,5 +59,6 @@ export function profitOf(wo: ProfitInput) {
   const revenue = wo.chargedAmount ?? 0;
   const costs = Math.round(wo.costs.reduce((sum, c) => sum + c.total, 0) * 100) / 100;
   const commission = wo.commissionAmount ?? 0;
-  return { revenue, costs, commission, profit: Math.round((revenue - costs - commission) * 100) / 100 };
+  const technicianPay = (wo.technicianPay && payAmount(wo.technicianPay, wo.chargedAmount, wo.costs)) ?? 0;
+  return { revenue, costs, commission, technicianPay, profit: Math.round((revenue - costs - commission - technicianPay) * 100) / 100 };
 }
