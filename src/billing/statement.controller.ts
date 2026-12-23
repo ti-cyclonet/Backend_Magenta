@@ -27,7 +27,7 @@ export class StatementController {
   async statement(@CurrentUser() user: AuthUser) {
     const technicianId = await this.technicians.idFor(user);
     const period = bogotaPeriod();
-    const [charges, totals, monthlyCap, owner, month] = await Promise.all([
+    const [charges, totals, monthlyCap, owner, month, reserved] = await Promise.all([
       this.prisma.commissionCharge.findMany({
         where: { technicianId },
         orderBy: { createdAt: 'desc' },
@@ -48,16 +48,24 @@ export class StatementController {
           workOrder: { select: { assignedTechnician: { select: { id: true, displayName: true } } } },
         },
       }),
+      this.prisma.commissionCharge.aggregate({
+        where: { technicianId, status: 'ACCRUED', onlineChargeId: { not: null } },
+        _sum: { commissionAmount: true },
+      }),
     ]);
+    const onlinePendingTotal = reserved._sum.commissionAmount ?? 0;
     const sum = (status: string) => totals.find((t) => t.status === status)?._sum.commissionAmount ?? 0;
     return {
       currentPeriod: period,
       nextCutoff: cutoffDate(),
       billingThreshold: await this.schemes.billingThreshold(period),
       monthlyCap,
+      ratePercent: (await this.schemes.commissionFor(100_000, period))?.ratePercent ?? null,
       // Vacío si no hay tope.
       capUsage: monthlyCap == null ? [] : capUsage(month.map((c) => ({ ...c, assigned: c.workOrder.assignedTechnician })), owner),
-      accruedTotal: sum('ACCRUED'),
+      accruedTotal: sum('ACCRUED') - onlinePendingTotal,
+      // Apartada por cobros en línea abiertos: se descuenta del pago, no se factura.
+      onlinePendingTotal,
       invoicedTotal: sum('INVOICED'),
       paidTotal: sum('PAID'),
       charges: charges.map((c) => ({
@@ -74,6 +82,7 @@ export class StatementController {
         authorizaInvoiceId: c.authorizaInvoiceId,
         invoicedAt: c.invoicedAt,
         paidAt: c.paidAt,
+        online: c.onlineChargeId !== null,
       })),
     };
   }
