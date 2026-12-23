@@ -19,6 +19,7 @@ import { CollectionAccountsModule } from './collection-accounts/collection-accou
 import { TeamModule } from './team/team.module';
 import { TechnicianPayModule } from './technician-pay/technician-pay.module';
 import { IndicatorsModule } from './indicators/indicators.module';
+import { PartsModule } from './parts/parts.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { IndicatorsModule } from './indicators/indicators.module';
     CollectionAccountsModule,
     TeamModule,
     TechnicianPayModule,
+    PartsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

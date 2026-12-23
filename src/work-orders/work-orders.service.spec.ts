@@ -22,6 +22,7 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
       type: { checklist: [{ key: 'filtros', label: 'Filtros', type: 'check', required: true }] },
     },
     costs: [],
+    partOrders: [],
     commissionCharge: null,
     ...overrides,
   };
