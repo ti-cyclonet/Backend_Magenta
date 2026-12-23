@@ -42,7 +42,7 @@ Para atender cualquier tipo de equipo sin programar un módulo por cada uno, hay
 | Mantenimiento preventivo | Planes recurrentes que generan las OT solas. | 2 |
 | Informe y calificación del cliente | Informe PDF por enlace y calificación para clientes propios. Los de Shotra se califican en Shotra. | 2 |
 | Ranking e indicadores | OT a tiempo, tiempo de respuesta, fallas repetidas por equipo, MTBF/MTTR, utilidad, calificación. | 2 |
-| Empresas | Equipo de trabajo por invitación y asignación de órdenes: hecho. Control por técnico y mapa: pendientes. Ver `EMPRESAS.md`. | 2 |
+| Empresas | Equipo de trabajo por invitación y asignación de órdenes: hecho. Control por técnico y mapa del día: hechos. Ver `EMPRESAS.md`. | 2 |
 | Pagos en línea | Mercado Pago Split 1:1 (diseño en `.kiro/specs/mercadopago-pagos-en-linea`, carpeta de trabajo CycloNet). | 3 |
 | Tienda / repuestos | Apoyada en InOut. | 3 |
 | Cuentas de cobro a clientes | Por OT terminada, con consecutivo del técnico, enlace público y PDF. No es factura electrónica ni cambia la comisión. | Hecha |

@@ -9,6 +9,7 @@ function setup(opts: { plan?: any; equipment?: any } = {}) {
   const members = { count: 1 };
   const prisma: any = {
     $transaction: async (fn: any) => fn(prisma),
+    technician: { findUniqueOrThrow: jest.fn(async () => ({ authorizaUserId: 'user-1' })) },
     teamMember: { updateMany: jest.fn(async () => members) },
     equipment: { findUnique: jest.fn(async () => eq), update: jest.fn(async () => ({})) },
     maintenancePlan: {
@@ -26,7 +27,8 @@ function setup(opts: { plan?: any; equipment?: any } = {}) {
       return true;
     }),
   };
-  return { service: new MaintenancePlansService(prisma, equipment, workOrders), plan, made, prisma, members };
+  const authoriza: any = { usageContract: jest.fn(async () => ({ contractId: 'k', status: 'ACTIVE' })) };
+  return { service: new MaintenancePlansService(prisma, equipment, workOrders, authoriza), authoriza, plan, made, prisma, members };
 }
 
 describe('MaintenancePlansService.generate', () => {
@@ -93,5 +95,31 @@ describe('MaintenancePlansService.generate', () => {
     expect(prisma.maintenancePlan.upsert.mock.calls[0][0].update.assignedTechnicianId).toBeUndefined();
     await service.save('tech-1', 'eq-1', { ...dto, assignedTechnicianId: null });
     expect(prisma.maintenancePlan.upsert.mock.calls[1][0].update.assignedTechnicianId).toBeNull();
+  });
+
+  it('con la cuenta suspendida no crea nada ni avanza; al ponerse al día sigue solo', async () => {
+    const { service, plan, made, authoriza } = setup();
+    authoriza.usageContract.mockResolvedValue({ contractId: 'k', status: 'SUSPENDED' });
+    expect(await service.generate(plan, at('2026-12-14'))).toBe(0);
+    expect(made).toHaveLength(0);
+    expect(plan.nextDueAt).toEqual(at('2026-12-20'));
+    authoriza.usageContract.mockResolvedValue({ contractId: 'k', status: 'ACTIVE' });
+    expect(await service.generate(plan, at('2026-12-19'))).toBe(1);
+  });
+
+  it('si Authoriza no responde, el mantenimiento se crea igual', async () => {
+    const { service, plan, made, authoriza } = setup();
+    authoriza.usageContract.mockRejectedValue(new Error('fetch failed'));
+    await service.generate(plan, at('2026-12-14'));
+    expect(made).toHaveLength(1);
+  });
+
+  it('pregunta una vez por cuenta, y solo si hay algo que crear', async () => {
+    const { service, plan, prisma, authoriza } = setup();
+    await service.generate(plan, at('2026-12-01'));
+    expect(authoriza.usageContract).not.toHaveBeenCalled();
+    prisma.maintenancePlan.findMany.mockResolvedValue([{ ...plan }, { ...plan, id: 'plan-2', nextDueAt: at('2026-12-18') }]);
+    await service.generateAll(at('2026-12-14'));
+    expect(authoriza.usageContract).toHaveBeenCalledTimes(1);
   });
 });

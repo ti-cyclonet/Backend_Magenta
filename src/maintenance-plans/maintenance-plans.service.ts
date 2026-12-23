@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { MaintenancePlan } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuthorizaClient } from '../commissions/authoriza.client';
 import { EquipmentService } from '../equipment/equipment.service';
 import { lockActiveMember } from '../team/order-access';
 import { WorkOrdersService } from '../work-orders/work-orders.service';
@@ -10,6 +11,9 @@ import { PlanUnit, addInterval, dayOfMonth, isDue, upcomingDates } from './plan-
 
 /** Por si un plan semanal tiene muchos días de anticipación: tope de OT por corrida. */
 const MAX_PER_RUN = 4;
+
+/** Espera máxima para saber si la cuenta está suspendida. */
+const STATUS_TIMEOUT_MS = 5000;
 
 /** El técnico fijo, con el nombre para mostrarlo. */
 export const PLAN_INCLUDE = { assignedTechnician: { select: { id: true, displayName: true } } } as const;
@@ -29,6 +33,7 @@ export class MaintenancePlansService {
     private readonly prisma: PrismaService,
     private readonly equipment: EquipmentService,
     private readonly workOrders: WorkOrdersService,
+    private readonly authoriza: AuthorizaClient,
   ) {}
 
   async get(technicianId: string, equipmentId: string) {
@@ -101,8 +106,14 @@ export class MaintenancePlansService {
   /**
    * Crea las OT del plan que ya tocan y lo avanza. Idempotente: la OT es
    * única por plan y fecha, así que correrlo dos veces no la duplica.
+   *
+   * Con la cuenta suspendida no crea nada y el plan se queda donde estaba: al
+   * ponerse al día sigue solo, sin crear los ciclos que ya pasaron.
    */
-  async generate(plan: MaintenancePlan, now = new Date()): Promise<number> {
+  async generate(plan: MaintenancePlan, now = new Date(), suspended = new Map<string, boolean>()): Promise<number> {
+    if (!isDue(plan.nextDueAt, plan.leadDays, now)) return 0;
+    if (!suspended.has(plan.technicianId)) suspended.set(plan.technicianId, await this.isSuspended(plan.technicianId));
+    if (suspended.get(plan.technicianId)) return 0;
     const eq = await this.prisma.equipment.findUnique({ where: { id: plan.equipmentId }, include: { client: true } });
     if (!eq || eq.archivedAt || eq.client.archivedAt) {
       await this.prisma.maintenancePlan.update({ where: { id: plan.id }, data: { active: false } });
@@ -139,15 +150,32 @@ export class MaintenancePlansService {
   async generateAll(now = new Date()) {
     const plans = await this.prisma.maintenancePlan.findMany({ where: { active: true, nextDueAt: { lte: new Date(now.getTime() + 31 * 24 * 60 * 60 * 1000) } } });
     let total = 0;
+    const suspended = new Map<string, boolean>(); // una consulta por cuenta
     for (const plan of plans) {
       try {
-        total += await this.generate(plan, now);
+        total += await this.generate(plan, now, suspended);
       } catch (err) {
         this.logger.warn(`Plan ${plan.id}: ${err instanceof Error ? err.message : err}`);
       }
     }
     if (total) this.logger.log(`Mantenimientos recurrentes: ${total} OT creada(s)`);
+    const stopped = [...suspended.values()].filter(Boolean).length;
+    if (stopped) this.logger.log(`Mantenimientos recurrentes: ${stopped} cuenta(s) suspendida(s) sin OT nuevas`);
     return total;
   }
 
+  /**
+   * ¿Authoriza suspendió o canceló el contrato de uso? Si no responde, se
+   * sigue: es peor perder un mantenimiento que crear uno de más.
+   */
+  private async isSuspended(technicianId: string): Promise<boolean> {
+    try {
+      const { authorizaUserId } = await this.prisma.technician.findUniqueOrThrow({ where: { id: technicianId }, select: { authorizaUserId: true } });
+      const { status } = await this.authoriza.usageContract(authorizaUserId, STATUS_TIMEOUT_MS);
+      return status !== 'ACTIVE' && status !== 'PENDING';
+    } catch (err) {
+      this.logger.warn(`Técnico ${technicianId}: no se pudo leer su contrato de uso (${err instanceof Error ? err.message : err})`);
+      return false;
+    }
+  }
 }
