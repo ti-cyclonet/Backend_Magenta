@@ -1,6 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { v2 as cloudinary, UploadApiOptions, UploadApiResponse } from 'cloudinary';
 import { Readable } from 'stream';
+import { reportPlatformUsage } from '../common/platform-usage';
 
 export interface StoredFile {
   url: string;
@@ -57,6 +58,11 @@ export class StorageService {
       this.logger.error(`Cloudinary: no se pudo subir ${publicId}: ${err?.message}`);
       throw new ServiceUnavailableException('No se pudo guardar la imagen. Intente de nuevo.');
     });
+    // Reintento de una subida que ya existía: Cloudinary no guardó nada nuevo
+    if (!(result as { existing?: boolean }).existing) {
+      reportPlatformUsage({ platform: 'CLOUDINARY', metric: 'uploads', quantity: 1 });
+      reportPlatformUsage({ platform: 'CLOUDINARY', metric: 'upload_bytes', quantity: result.bytes || 0 });
+    }
     return { url: result.secure_url, publicId: result.public_id, bytes: result.bytes };
   }
 
