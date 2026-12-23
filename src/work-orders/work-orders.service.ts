@@ -11,6 +11,7 @@ import { assertSameOwner } from '../common/offline';
 import { UNASSIGNED, assertOwner, doneBy, isUnassigned, lockActiveMember, roleIn, visibleTo } from '../team/order-access';
 import { PAY_SELECT, payAmount, recordPay } from '../technician-pay/pay-rules';
 import { Subject } from 'rxjs';
+import { partOrderView } from '../parts/part-order-rules';
 import { withTimeOf } from '../maintenance-plans/plan-schedule';
 import {
   ChangeStatusDto, CompleteWorkOrderDto, CostDto, CreateWorkOrderDto, ListWorkOrdersQuery, UpdateCostDto,
@@ -95,6 +96,7 @@ export class WorkOrdersService {
         equipment: { include: { type: true } },
         costs: { orderBy: { createdAt: 'asc' } },
         evidence: { orderBy: { createdAt: 'asc' } },
+        partOrders: { orderBy: { createdAt: 'desc' } },
         commissionCharge: true,
         technicianPay: { select: { ...PAY_SELECT, settlement: { select: { status: true } } } },
         // La cuenta de cobro vigente (las anuladas no).
@@ -103,6 +105,7 @@ export class WorkOrdersService {
       },
     });
     if (!wo) throw new NotFoundException('Orden de trabajo no encontrada');
+    const partOrders = wo.partOrders.map((p) => partOrderView(p, technicianId));
     // El técnico ve cuánto le pagan por la orden, no de dónde sale.
     const technicianPay = wo.technicianPay && {
       amount: payAmount(wo.technicianPay, wo.chargedAmount, wo.costs),
@@ -114,6 +117,7 @@ export class WorkOrdersService {
         ...withTeam(wo, technicianId),
         client: { id: clientId, name, phone, address, city, latitude, longitude },
         costs: wo.costs.filter((c) => c.addedById === technicianId),
+        partOrders: partOrders.filter((p) => p.mine),
         commissionCharge: null,
         technicianPay,
         collectionAccounts: [],
@@ -122,6 +126,7 @@ export class WorkOrdersService {
     }
     return {
       ...withTeam(wo, technicianId),
+      partOrders,
       technicianPay,
       totals: profitOf({
         chargedAmount: wo.chargedAmount,

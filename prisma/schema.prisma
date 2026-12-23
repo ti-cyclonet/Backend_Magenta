@@ -71,10 +71,13 @@ model Technician {
 
   // Empresa: tarifa general con la que les paga a sus técnicos, y último
   // consecutivo de liquidación.
-  payRateType           PayRateType?
-  payRateBase           PayBase                @default(CHARGED)
-  payRateValue          Float?
-  settlementSeq         Int                    @default(0)
+  payRateType   PayRateType?
+  payRateBase   PayBase      @default(CHARGED)
+  payRateValue  Float?
+  settlementSeq Int          @default(0)
+  // Repuestos que compró en almacenes de InOut.
+  partOrders    PartOrder[]
+
   companyPays           TechnicianPay[]        @relation("payCompany")
   technicianPays        TechnicianPay[]        @relation("payTechnician")
   companySettlements    TechnicianSettlement[] @relation("settlementCompany")
@@ -314,6 +317,7 @@ model WorkOrder {
 
   evidence           WorkOrderEvidence[]
   costs              WorkOrderCost[]
+  partOrders         PartOrder[]
   commissionCharge   CommissionCharge?
   technicianPay      TechnicianPay?
   collectionAccounts CollectionAccount[]
@@ -451,6 +455,58 @@ model TechnicianSettlement {
   @@index([companyId, technicianId, status])
   @@index([technicianId, status])
   @@map("technician_settlements")
+}
+
+enum PartOrderStatus {
+  SENDING // enviado al almacén, sin respuesta todavía (se confirma solo)
+  ORDERED
+  READY // listo para recoger o enviar
+  ON_THE_WAY
+  RECEIVED // ya sumó su costo a la orden
+  CANCELLED // lo canceló el almacén: no suma
+}
+
+// Repuesto pedido a un almacén que usa InOut, desde una orden. El pedido vive
+// en InOut (externalRef = este id); aquí queda lo que ve el técnico. El almacén
+// cobra directo: Magenta no toca el dinero ni cobra comisión.
+model PartOrder {
+  id          String          @id // UUID del teléfono: repetir el envío no pide dos veces
+  workOrderId String
+  workOrder   WorkOrder       @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  // Quien compra y paga: solo él ve el enlace de seguimiento.
+  buyerId     String
+  buyer       Technician      @relation(fields: [buyerId], references: [id])
+  status      PartOrderStatus @default(SENDING)
+
+  // Vendedor, como se mostró al comprar.
+  storeId      String // tenantId en InOut
+  storeSlug    String?
+  storeName    String
+  storeNit     String?
+  storePhone   String?
+  storeAddress String?
+
+  orderCode       String? // código del pedido en InOut
+  trackingToken   String?
+  fulfillment     String // PICKUP | DELIVERY
+  paymentPlan     String
+  depositDeadline DateTime?
+  balanceDue      Float?
+  items           Json // [{ name, quantity, unitPrice, subtotal }]
+  deliveryFee     Float     @default(0)
+  total           Float
+
+  receivedAt  DateTime?
+  cancelledAt DateTime?
+  checkedAt   DateTime? // última vez que se consultó a InOut
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workOrderId])
+  @@index([status, checkedAt])
+  @@index([buyerId])
+  @@map("part_orders")
 }
 
 model WorkOrderCost {
