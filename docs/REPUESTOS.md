@@ -70,7 +70,7 @@ Falta unirlos. No se construye otro inventario ni otra tienda.
 
 ## Cuándo se enciende
 
-Por ciudad, cuando tenga al menos **3 almacenes** participantes con existencias. Se enciende y se apaga solo, sin tocar el servidor. Se cuenta la ciudad del perfil del técnico; si no la escribió, basta con que alguna ciudad los tenga. El número se ajusta con `PARTS_MIN_STORES` en el backend de Magenta. Conseguirlos es trabajo comercial y conviene empezarlo antes del lanzamiento de 2027.
+Por ciudad, cuando tenga al menos **1 almacén** participante con existencias. Se enciende y se apaga solo, sin tocar el servidor. Se cuenta la ciudad del perfil del técnico; si no la escribió, basta con que alguna ciudad lo tenga. El número se ajusta con `PARTS_MIN_STORES` en el backend de Magenta. Conseguirlos es trabajo comercial y conviene empezarlo antes del lanzamiento de 2027.
 
 ## Riesgos
 
