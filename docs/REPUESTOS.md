@@ -23,7 +23,7 @@ Falta unirlos. No se construye otro inventario ni otra tienda.
 | # | Tema | Decisión | Por qué |
 |---|---|---|---|
 | 1 | Qué es la tienda | El técnico **compra** a almacenes que usan InOut. Magenta no vende ni guarda inventario. | Aprovecha lo que ya existe. |
-| 2 | Qué almacenes salen | Solo los que activen en InOut **«Vender a técnicos de Magenta»**. | El almacén decide, y el técnico no ve restaurantes ni ropa. |
+| 2 | Qué almacenes salen | Solo los que activen en InOut **«Vender a técnicos de Magenta»**, y de ellos solo los artículos que marquen como repuesto o insumo. No se ofrece a restaurante, moda, belleza, salud ni deportes. | El almacén decide, y el técnico no ve restaurantes ni ropa. |
 | 3 | Quién cobra | El técnico le paga **directo al almacén**, con las formas de pago de esa tienda. Magenta no toca el dinero. | Sirve sin esperar la cuenta de Mercado Pago. |
 | 4 | Cuándo entra el costo | Al **recibir** el repuesto: el almacén lo marca entregado o el técnico toca «Ya lo recibí», lo primero que ocurra. | Un pedido cancelado nunca queda como costo. |
 | 5 | Cuánto cobra Magenta | **Nada** por la compra, ni al técnico ni al almacén. | Primero hay que atraer almacenes. Los ingresos llegan por el plan de InOut que ellos pagan. |
@@ -53,7 +53,7 @@ Falta unirlos. No se construye otro inventario ni otra tienda.
 ## Cómo está construida
 
 - **InOut (API), módulo `magenta-parts`:** `GET/PATCH /magenta-sales` guarda el interruptor y la ciudad (exige nombre, NIT y teléfono del negocio). `internal/magenta/*` (con `x-internal-key`) da disponibilidad por ciudad, búsqueda, cotización, pedido y estado, solo de los almacenes participantes y sin costos. El pedido usa el flujo de la tienda en línea, con origen `MAGENTA` y `externalRef` = id del pedido en Magenta, que evita repetirlo.
-- **InOut (panel):** MarketPlace → configuración de ventas → «Vender a técnicos de Magenta», y la marca «Magenta» en los pedidos. `?legal=terms` o `?legal=habeasData` en la dirección de la tienda abre el documento.
+- **InOut (panel):** MarketPlace → configuración de ventas → «Vender a técnicos de Magenta» (según el sector del contrato), donde se marcan los artículos; también se marcan al editar cada uno. Y la marca «Magenta» en los pedidos. `?legal=terms` o `?legal=habeasData` en la dirección de la tienda abre el documento.
 - **Magenta (API):** tabla `PartOrder` (orden, comprador, almacén, código y enlace de seguimiento, artículos, total, estado y costo creado). Consulta el estado en InOut al abrir la orden y cada 15 minutos (hasta 60 días). Si la respuesta del almacén se pierde, el pedido queda «Por confirmar» y se resuelve solo.
 - **Magenta (app):** `/ordenes/:id/repuestos` (buscar y confirmar), bloque «Repuestos pedidos» en la orden y recordatorio al terminarla.
 - **Versión de los documentos legales:** `STORE_LEGAL_VERSIONS` en la API de InOut debe ser igual a `LEGAL_VERSIONS` del panel. Si cambia una, cambie la otra.
