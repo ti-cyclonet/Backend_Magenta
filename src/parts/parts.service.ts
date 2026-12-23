@@ -13,9 +13,11 @@ import { costsOf, OPEN_PART_STATUSES, partOrderView, statusFromInout, storeUrl }
 /** Almacenes con existencias que debe tener una ciudad para mostrar el buscador. */
 const minStores = () => {
   const n = Number(process.env.PARTS_MIN_STORES);
-  return Number.isInteger(n) && n > 0 ? n : 3;
+  return Number.isInteger(n) && n > 0 ? n : 1;
 };
 const AVAILABILITY_TTL_MS = 10 * 60 * 1000;
+/** Apagado se vuelve a mirar pronto: un almacén nuevo se ve al minuto. */
+const OFF_TTL_MS = 60 * 1000;
 /** Pasado este tiempo, un envío que el almacén no tiene no llegó. */
 const SENDING_GRACE_MS = 2 * 60 * 1000;
 /** Un pedido que el almacén nunca cierra se deja de consultar solo. */
@@ -70,9 +72,10 @@ export class PartsService {
     try {
       const { inCity, largestCity } = await this.inout.availability(key ? city : null);
       enabled = (key ? inCity : largestCity) >= minStores();
+      if (!enabled) ttl = OFF_TTL_MS;
     } catch (err) {
       this.logger.warn((err as Error).message);
-      ttl = 60_000; // InOut caído: se conserva lo último que se supo
+      ttl = OFF_TTL_MS; // InOut caído: se conserva lo último que se supo
     }
     if (this.availabilityCache.size > 500) this.availabilityCache.clear();
     this.availabilityCache.set(key, { enabled, until: Date.now() + ttl });

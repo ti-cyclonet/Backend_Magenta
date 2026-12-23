@@ -40,12 +40,19 @@ describe('buscador por ciudad', () => {
     new PartsService({ technician: { findUniqueOrThrow: async () => ({ city }) } } as any, { availability: jest.fn(answer) } as any);
   const stores = (inCity: number, largestCity: number) => async () => ({ inCity, largestCity });
 
-  it('se enciende con 3 almacenes en su ciudad', async () => {
-    expect(await service('Cali', stores(3, 3)).availability('x')).toEqual({ enabled: true });
-    expect(await service('Cali', stores(2, 9)).availability('x')).toEqual({ enabled: false });
+  it('se enciende con un almacén en su ciudad', async () => {
+    expect(await service('Cali', stores(1, 1)).availability('x')).toEqual({ enabled: true });
+    expect(await service('Cali', stores(0, 9)).availability('x')).toEqual({ enabled: false });
+  });
+  it('el mínimo se puede subir con PARTS_MIN_STORES', async () => {
+    process.env.PARTS_MIN_STORES = '3';
+    try {
+      expect(await service('Cali', stores(2, 2)).availability('x')).toEqual({ enabled: false });
+      expect(await service('Cali', stores(3, 3)).availability('x')).toEqual({ enabled: true });
+    } finally { delete process.env.PARTS_MIN_STORES; }
   });
   it('sin ciudad en el perfil basta con que alguna los tenga', async () =>
-    expect(await service(null, stores(0, 3)).availability('x')).toEqual({ enabled: true }));
+    expect(await service(null, stores(0, 1)).availability('x')).toEqual({ enabled: true }));
   it('si InOut no responde, queda apagado y no falla', async () =>
     expect(await service('Cali', async () => { throw new InoutUnavailable(false, 'x'); }).availability('x')).toEqual({ enabled: false }));
 });
