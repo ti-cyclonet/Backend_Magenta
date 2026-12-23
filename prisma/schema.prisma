@@ -71,12 +71,15 @@ model Technician {
 
   // Empresa: tarifa general con la que les paga a sus técnicos, y último
   // consecutivo de liquidación.
-  payRateType   PayRateType?
-  payRateBase   PayBase      @default(CHARGED)
-  payRateValue  Float?
-  settlementSeq Int          @default(0)
+  payRateType    PayRateType?
+  payRateBase    PayBase         @default(CHARGED)
+  payRateValue   Float?
+  settlementSeq  Int             @default(0)
   // Repuestos que compró en almacenes de InOut.
-  partOrders    PartOrder[]
+  partOrders     PartOrder[]
+  // Cobro en línea: su cuenta de Mercado Pago y lo que ha cobrado con ella.
+  paymentAccount PaymentAccount?
+  onlineCharges  OnlineCharge[]
 
   companyPays           TechnicianPay[]        @relation("payCompany")
   technicianPays        TechnicianPay[]        @relation("payTechnician")
@@ -321,6 +324,7 @@ model WorkOrder {
   commissionCharge   CommissionCharge?
   technicianPay      TechnicianPay?
   collectionAccounts CollectionAccount[]
+  onlineCharges      OnlineCharge[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -697,6 +701,9 @@ model CommissionCharge {
   invoicedPeriodKey  String?
   invoicedAt         DateTime?
   paidAt             DateTime?
+  // Cobro en línea que la descuenta. Mientras está abierto, el corte mensual no
+  // la factura; al pagarse, el cargo queda PAID (ver docs/COBRO_EN_LINEA.md).
+  onlineChargeId     String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -711,4 +718,77 @@ enum CommissionChargeStatus {
   INVOICED
   PAID
   WAIVED
+}
+
+// ─── Cobro en línea con Mercado Pago (Split 1:1) ───────────────────────────────
+/// Cuenta de Mercado Pago del técnico o de la empresa. El dinero le llega
+/// directo; los tokens van cifrados (AES-256-GCM).
+model PaymentAccount {
+  technicianId String     @id
+  technician   Technician @relation(fields: [technicianId], references: [id])
+
+  status          PaymentAccountStatus @default(PENDING)
+  providerUserId  String? // id de la cuenta en Mercado Pago
+  accessTokenEnc  String?
+  refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
+  acceptedAt      DateTime // aceptó la tarifa de Mercado Pago y la comisión de Magenta
+  connectedAt     DateTime?
+  lastError       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, tokenExpiresAt])
+  @@map("payment_accounts")
+}
+
+enum PaymentAccountStatus {
+  PENDING // aceptó, pero no ha terminado de conectar
+  CONNECTED
+  ERROR // Mercado Pago ya no acepta el acceso: hay que conectar de nuevo
+  DISCONNECTED
+}
+
+/// Cobro de una OT terminada por Mercado Pago. Su referencia allá es
+/// "magenta-<id>".
+model OnlineCharge {
+  id                String     @id @default(uuid())
+  workOrderId       String
+  workOrder         WorkOrder  @relation(fields: [workOrderId], references: [id])
+  technicianId      String
+  technician        Technician @relation(fields: [technicianId], references: [id])
+  // Igual a workOrderId mientras esté abierto o pagado: uno solo por OT.
+  activeWorkOrderId String?    @unique
+
+  amount             Float // valor cobrado de la OT, en pesos enteros
+  fee                Float // comisión de Magenta que descuenta Mercado Pago (0 si ya se facturó o no hay)
+  status             OnlineChargeStatus @default(CREATED)
+  preferenceId       String?
+  checkoutUrl        String?
+  expiresAt          DateTime
+  // Último estado del pago en Mercado Pago (pending, in_process, rejected...).
+  mpStatus           String?
+  mpPaymentId        String?            @unique
+  // El cliente pagó dos veces: el técnico debe devolver uno.
+  duplicatePaymentId String?
+  paidAt             DateTime?
+  refundedAt         DateTime?
+  checkedAt          DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([workOrderId])
+  @@index([technicianId, status])
+  @@index([status, checkedAt])
+  @@map("online_charges")
+}
+
+enum OnlineChargeStatus {
+  CREATED
+  PAID
+  REFUNDED
+  CANCELLED
+  EXPIRED
 }

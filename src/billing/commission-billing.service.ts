@@ -50,7 +50,8 @@ export class CommissionBillingService {
     }
 
     const accrued = await this.prisma.commissionCharge.findMany({
-      where: { status: 'ACCRUED', invoicedPeriodKey: null },
+      // Las apartadas por un cobro en línea abierto las descuenta Mercado Pago.
+      where: { status: 'ACCRUED', invoicedPeriodKey: null, onlineChargeId: null },
       include: { technician: true },
       orderBy: { periodKey: 'asc' },
     });
@@ -97,7 +98,7 @@ export class CommissionBillingService {
     const technician = charges[0].technician;
 
     const claimed = await this.prisma.commissionCharge.updateMany({
-      where: { id: { in: ids }, status: 'ACCRUED', invoicedPeriodKey: null },
+      where: { id: { in: ids }, status: 'ACCRUED', invoicedPeriodKey: null, onlineChargeId: null },
       data: { invoicedPeriodKey: period },
     });
     if (claimed.count !== ids.length) {

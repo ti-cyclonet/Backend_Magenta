@@ -20,6 +20,7 @@ import { TeamModule } from './team/team.module';
 import { TechnicianPayModule } from './technician-pay/technician-pay.module';
 import { IndicatorsModule } from './indicators/indicators.module';
 import { PartsModule } from './parts/parts.module';
+import { OnlinePaymentsModule } from './online-payments/online-payments.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { PartsModule } from './parts/parts.module';
     TeamModule,
     TechnicianPayModule,
     PartsModule,
+    OnlinePaymentsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

@@ -43,7 +43,7 @@ Para atender cualquier tipo de equipo sin programar un módulo por cada uno, hay
 | Informe y calificación del cliente | Informe PDF por enlace y calificación para clientes propios. Los de Shotra se califican en Shotra. | 2 |
 | Ranking e indicadores | OT a tiempo, tiempo de respuesta, fallas repetidas por equipo, MTBF/MTTR, utilidad, calificación. | 2 |
 | Empresas | Equipo de trabajo por invitación y asignación de órdenes: hecho. Control por técnico y mapa del día: hechos. Ver `EMPRESAS.md`. | 2 |
-| Pagos en línea | Mercado Pago Split 1:1 (diseño en `.kiro/specs/mercadopago-pagos-en-linea`, carpeta de trabajo CycloNet). | 3 |
+| Pagos en línea | Mercado Pago Split 1:1. Construido y apagado: `docs/COBRO_EN_LINEA.md`. | 3 |
 | Tienda / repuestos | Comprar en almacenes de InOut desde la orden (construido: ver `REPUESTOS.md`). Faltan favoritos e inventario propio. | 3 |
 | Cuentas de cobro a clientes | Por OT terminada, con consecutivo del técnico, enlace público y PDF. No es factura electrónica ni cambia la comisión. | Hecha |
 | Factura electrónica DIAN | Para los técnicos obligados a facturar. | Después |
