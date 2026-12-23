@@ -10,7 +10,7 @@ function setup(over: Record<string, any> = {}) {
   const wo: any = {
     id: 'wo', technicianId: EMPRESA, assignedTechnicianId: ANA, status: 'IN_PROGRESS', source: 'DIRECT', currency: 'COP',
     startedAt: new Date(), checklist: {}, findings: null, recommendations: null, signedByName: null, chargedAmount: null, agreedAmount: null,
-    equipment: null, evidence: [], commissionCharge: { commissionAmount: 3000 }, collectionAccounts: [{ number: 1 }],
+    equipment: null, evidence: [], partOrders: [{ id: 'p1', buyerId: 'otro', storeId: 's' }], commissionCharge: { commissionAmount: 3000 }, collectionAccounts: [{ number: 1 }],
     client: { id: 'c', name: 'Hotel', phone: '1', address: 'Cra 1', city: null, latitude: null, longitude: null, notes: 'privado', documentId: 'NIT' },
     costs: [{ id: 'k1', total: 5000, addedById: EMPRESA }, { id: 'k2', total: 7000, addedById: ANA }],
     technician: { teamName: 'Fríos SAS', phone: '300' }, assignedTechnician: { id: ANA, displayName: 'Ana', phone: null },
@@ -42,7 +42,7 @@ describe('órdenes asignadas por una empresa', () => {
 
   it('al técnico no le llegan utilidad, comisión, cobro, costos ajenos ni datos privados del cliente', async () => {
     const res: any = await setup().service.get(ANA, 'wo');
-    expect(res).toMatchObject({ role: 'ASSIGNEE', company: { name: 'Fríos SAS' }, totals: null, commissionCharge: null, collectionAccounts: [] });
+    expect(res).toMatchObject({ role: 'ASSIGNEE', company: { name: 'Fríos SAS' }, totals: null, commissionCharge: null, partOrders: [], collectionAccounts: [] });
     expect(res.costs.map((c: any) => c.id)).toEqual(['k2']);
     expect(res.client).not.toHaveProperty('notes');
     expect(res.client).not.toHaveProperty('documentId');
