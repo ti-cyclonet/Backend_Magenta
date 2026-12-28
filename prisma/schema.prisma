@@ -271,6 +271,11 @@ model WorkOrder {
   shotraDeliveredAt  DateTime?
   shotraSyncError    String?
 
+  // Nació de una cita de Kotiza (cotizador del mismo negocio). Sigue siendo
+  // DIRECT: el cliente es suyo. Una orden por cita.
+  kotizaCitaId   String? @unique
+  kotizaBusiness String?
+
   title       String
   description String?
 
