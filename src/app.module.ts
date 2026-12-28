@@ -14,6 +14,7 @@ import { WorkOrdersModule } from './work-orders/work-orders.module';
 import { BillingModule } from './billing/billing.module';
 import { CostPresetsModule } from './cost-presets/cost-presets.module';
 import { ShotraModule } from './shotra/shotra.module';
+import { KotizaModule } from './kotiza/kotiza.module';
 import { MaintenancePlansModule } from './maintenance-plans/maintenance-plans.module';
 import { CollectionAccountsModule } from './collection-accounts/collection-accounts.module';
 import { TeamModule } from './team/team.module';
@@ -36,6 +37,7 @@ import { OnlinePaymentsModule } from './online-payments/online-payments.module';
     BillingModule,
     CostPresetsModule,
     ShotraModule,
+    KotizaModule,
     MaintenancePlansModule,
     IndicatorsModule,
     CollectionAccountsModule,
