@@ -282,6 +282,25 @@ export class WorkOrdersService {
     }
   }
 
+  /** OT de una cita confirmada en Kotiza (la llama el puente). Una por cita. */
+  async createFromKotiza(
+    technicianId: string,
+    client: { id: string; address: string | null; latitude: number | null; longitude: number | null },
+    dto: CreateWorkOrderDto,
+    kotiza: { citaId: string; business: string },
+  ) {
+    try {
+      const workOrder = await this.createWithCode(technicianId, dto, client, { kotizaCitaId: kotiza.citaId, kotizaBusiness: kotiza.business });
+      return { workOrder, created: true };
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const again = await this.prisma.workOrder.findUnique({ where: { kotizaCitaId: kotiza.citaId } });
+        if (again) return { workOrder: again, created: false };
+      }
+      throw err;
+    }
+  }
+
   async update(technicianId: string, id: string, dto: UpdateWorkOrderDto) {
     const wo = await this.own(technicianId, id);
     if (isClosed(wo.status)) throw new ConflictException('La OT ya está cerrada y no se puede cambiar');
