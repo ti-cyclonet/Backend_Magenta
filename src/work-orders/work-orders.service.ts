@@ -32,6 +32,13 @@ const TEAM_INCLUDE = {
 
 const overdue = () => ({ status: 'SCHEDULED', scheduledAt: { lt: startOfToday() } }) satisfies Prisma.WorkOrderWhereInput;
 
+/** ¿La edición cambia la hora o la duración de la cita? Quitarle la fecha no: la cita sigue a su hora. */
+const movesAppointment = (wo: { scheduledAt: Date | null; durationMinutes: number | null }, dto: UpdateWorkOrderDto) => {
+  const at = dto.scheduledAt ? new Date(dto.scheduledAt).getTime() : null;
+  if (dto.scheduledAt === null || (at === null && !wo.scheduledAt)) return false;
+  return (at !== null && at !== wo.scheduledAt?.getTime()) || (dto.durationMinutes != null && dto.durationMinutes !== wo.durationMinutes);
+};
+
 const asObject = (v: Prisma.JsonValue): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
@@ -39,6 +46,8 @@ const asObject = (v: Prisma.JsonValue): Record<string, unknown> =>
 export class WorkOrdersService {
   /** Id de cada OT de Shotra que se cierra (el puente avisa a Shotra la entrega). */
   readonly shotraCompleted$ = new Subject<string>();
+  /** Id de cada OT de Kotiza que se mueve, cancela o termina aquí (el puente se lo cuenta a Kotiza). */
+  readonly kotizaChanged$ = new Subject<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -312,6 +321,7 @@ export class WorkOrdersService {
         assertOwner(wo, technicianId, 'cambiar los datos de la orden');
       }
     }
+    const toKotiza = !!wo.kotizaCitaId && movesAppointment(wo, dto);
     // Condicional: si la reasignaron o la cerraron en el medio, no se pisa.
     const { count } = await this.prisma.workOrder.updateMany({
       where: { id, ...visibleTo(technicianId), status: wo.status },
@@ -320,9 +330,11 @@ export class WorkOrdersService {
         ...editedPoint(dto, wo.address),
         ...(scheduledAt === undefined ? {} : { scheduledAt: scheduledAt ? new Date(scheduledAt) : null }),
         ...(checklist ? { checklist: { ...asObject(wo.checklist), ...checklist } as Prisma.InputJsonValue } : {}),
+        ...(toKotiza ? { kotizaPending: true } : {}),
       },
     });
     if (count === 0) throw new ConflictException('La OT cambió mientras tanto; vuelva a cargarla');
+    if (toKotiza) this.kotizaChanged$.next(id);
     return this.get(technicianId, id);
   }
 
@@ -366,6 +378,8 @@ export class WorkOrdersService {
     const data: Prisma.WorkOrderUpdateManyMutationInput = { status: to };
     if (to === 'IN_PROGRESS' && !wo.startedAt) data.startedAt = at;
     if (to === 'CANCELLED') Object.assign(data, { cancelledAt: now, cancelReason: dto.reason!.trim() });
+    const toKotiza = !!wo.kotizaCitaId && to === 'CANCELLED';
+    if (toKotiza) data.kotizaPending = true;
 
     // Condicional: si otra petición cambió el estado en el medio, no se pisa.
     const { count } = await this.prisma.workOrder.updateMany({
@@ -373,6 +387,7 @@ export class WorkOrdersService {
       data,
     });
     if (count === 0) throw new ConflictException('La OT cambió de estado mientras tanto; vuelva a cargarla');
+    if (toKotiza) this.kotizaChanged$.next(id);
     if (to === 'IN_PROGRESS') await this.takeIfUnassigned(this.prisma, wo, technicianId);
     return this.get(technicianId, id);
   }
@@ -455,6 +470,7 @@ export class WorkOrdersService {
           findings: dto.findings ?? wo.findings,
           recommendations: dto.recommendations ?? wo.recommendations,
           signedByName: dto.signedByName ?? wo.signedByName,
+          ...(wo.kotizaCitaId ? { kotizaPending: true } : {}),
         },
       });
       if (count === 0) return false;
@@ -513,6 +529,8 @@ export class WorkOrdersService {
       }
     } else if (wo.source === 'SHOTRA') {
       this.shotraCompleted$.next(id);
+    } else if (wo.kotizaCitaId) {
+      this.kotizaChanged$.next(id);
     }
     return this.get(technicianId, id);
   }
