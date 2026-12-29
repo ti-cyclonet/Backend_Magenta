@@ -32,7 +32,7 @@ function setup(overrides: Partial<Record<string, any>> = {}) {
       findUniqueOrThrow: async () => ({ technicianId: wo.technicianId, assignedTechnicianId: null, technician: {} }),
       updateMany: jest.fn(async (args) => {
         calls.updateMany.push(args);
-        if (!args.where.status.in.includes(wo.status)) return { count: 0 };
+        if (!(args.where.status.in ?? [args.where.status]).includes(wo.status)) return { count: 0 };
         Object.assign(wo, args.data);
         return { count: 1 };
       }),
@@ -219,5 +219,54 @@ describe('WorkOrdersService con mantenimiento recurrente', () => {
     const { service, calls } = setup();
     await service.complete(TECH, 'wo-1', { chargedAmount: 0, nextMaintenanceAt: '2027-04-02T17:00:00.000Z' } as any);
     expect(calls.planUpdate).toBeUndefined();
+  });
+});
+
+describe('WorkOrdersService con Kotiza', () => {
+  const AT = new Date('2027-01-15T14:00:00.000Z');
+  function kotiza(over: Record<string, any> = {}) {
+    const s = setup({ status: 'SCHEDULED', kotizaCitaId: 'cita-1', scheduledAt: AT, durationMinutes: 60, ...over });
+    const sent: string[] = [];
+    s.service.kotizaChanged$.subscribe((id) => sent.push(id));
+    jest.spyOn(s.service, 'get').mockResolvedValue({} as any);
+    return { ...s, sent };
+  }
+
+  it('mover la orden o cambiar su duración avisa a Kotiza', async () => {
+    for (const dto of [{ scheduledAt: '2027-01-16T15:00:00.000Z' }, { durationMinutes: 90 }]) {
+      const { service, wo, sent } = kotiza();
+      await service.update(TECH, 'wo-1', dto as any);
+      expect(wo.kotizaPending).toBe(true);
+      expect(sent).toEqual(['wo-1']);
+    }
+  });
+
+  it('guardar otros datos, la misma hora o quitar la fecha no avisa', async () => {
+    for (const dto of [{ findings: 'Filtro sucio' }, { scheduledAt: AT.toISOString(), durationMinutes: 60 }, { scheduledAt: null }]) {
+      const { service, wo, sent } = kotiza();
+      await service.update(TECH, 'wo-1', dto as any);
+      expect(wo.kotizaPending).toBeUndefined();
+      expect(sent).toEqual([]);
+    }
+  });
+
+  it('cancelar y terminar avisan; iniciar no', async () => {
+    const c = kotiza();
+    await c.service.changeStatus(TECH, 'wo-1', { status: 'CANCELLED', reason: 'No hay repuesto' } as any);
+    expect([c.wo.kotizaPending, c.sent]).toEqual([true, ['wo-1']]);
+
+    const i = kotiza();
+    await i.service.changeStatus(TECH, 'wo-1', { status: 'IN_PROGRESS' } as any);
+    expect([i.wo.kotizaPending, i.sent]).toEqual([undefined, []]);
+
+    const t = kotiza({ status: 'IN_PROGRESS' });
+    await t.service.complete(TECH, 'wo-1', { chargedAmount: 100000 } as any);
+    expect([t.wo.kotizaPending, t.sent]).toEqual([true, ['wo-1']]);
+  });
+
+  it('una orden que no viene de Kotiza no avisa', async () => {
+    const { service, wo, sent } = kotiza({ kotizaCitaId: null });
+    await service.update(TECH, 'wo-1', { scheduledAt: '2027-01-16T15:00:00.000Z' } as any);
+    expect([wo.kotizaPending, sent]).toEqual([undefined, []]);
   });
 });

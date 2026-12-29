@@ -54,3 +54,12 @@ export class KotizaAppointmentDto {
   @ValidateNested() @Type(() => KotizaClientDto)
   client: KotizaClientDto;
 }
+
+/** Rango para consultar las horas ocupadas. */
+export class BusyQuery {
+  @IsDateString()
+  from: string;
+
+  @IsDateString()
+  to: string;
+}
