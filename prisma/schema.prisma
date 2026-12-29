@@ -275,6 +275,8 @@ model WorkOrder {
   // DIRECT: el cliente es suyo. Una orden por cita.
   kotizaCitaId   String? @unique
   kotizaBusiness String?
+  // Falta contarle a Kotiza cómo quedó (movida, cancelada o terminada aquí).
+  kotizaPending  Boolean @default(false)
 
   title       String
   description String?
@@ -339,6 +341,7 @@ model WorkOrder {
   @@index([technicianId, scheduledAt])
   @@index([equipmentId])
   @@index([assignedTechnicianId, status])
+  @@index([kotizaPending])
   @@map("work_orders")
 }
 
