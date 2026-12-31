@@ -22,6 +22,7 @@ import { TechnicianPayModule } from './technician-pay/technician-pay.module';
 import { IndicatorsModule } from './indicators/indicators.module';
 import { PartsModule } from './parts/parts.module';
 import { OnlinePaymentsModule } from './online-payments/online-payments.module';
+import { EcosystemMetricsModule } from './ecosystem-metrics/ecosystem-metrics.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { OnlinePaymentsModule } from './online-payments/online-payments.module';
     TechnicianPayModule,
     PartsModule,
     OnlinePaymentsModule,
+    EcosystemMetricsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
